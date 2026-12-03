@@ -2,8 +2,8 @@
 
 from decimal import Decimal
 
-from fastapi.testclient import TestClient
 import pytest
+from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.main import create_app
@@ -206,7 +206,11 @@ def test_end_to_end_cross_module_accounting_reconciliation_and_isolation(client:
         },
     ).status_code == 200
 
-    uom = client.post(f"/api/v1/companies/{cid}/inventory/units", headers=hdr, json={"code": "PCS", "name": "Pieces"}).json()
+    uom = client.post(
+        f"/api/v1/companies/{cid}/inventory/units",
+        headers=hdr,
+        json={"symbol": "PCS", "formal_name": "Pieces"},
+    ).json()
     gd = client.post(f"/api/v1/companies/{cid}/inventory/godowns", headers=hdr, json={"code": "MAIN", "name": "Main Plant"}).json()
     rm = client.post(
         f"/api/v1/companies/{cid}/inventory/items",
@@ -233,7 +237,16 @@ def test_end_to_end_cross_module_accounting_reconciliation_and_isolation(client:
     po = client.post(
         f"/api/v1/companies/{cid}/manufacturing/production-orders",
         headers=hdr,
-        json={"financial_year_id": fy_id, "order_date": "2026-04-12", "finished_item_id": fg["id"], "output_unit_id": uom["id"], "planned_quantity": "10.0000", "source_godown_id": gd["id"], "finished_godown_id": gd["id"]},
+        json={
+            "financial_year_id": fy_id,
+            "order_date": "2026-04-12",
+            "finished_item_id": fg["id"],
+            "output_unit_id": uom["id"],
+            "planned_quantity": "10.0000",
+            "source_godown_id": gd["id"],
+            "finished_godown_id": gd["id"],
+            "components": [{"component_item_id": rm["id"], "unit_id": uom["id"], "planned_qty": "10.0000"}],
+        },
     ).json()
     assert client.post(
         f"/api/v1/companies/{cid}/manufacturing/production-orders/{po['id']}/issue-materials",
@@ -285,9 +298,9 @@ def test_end_to_end_cross_module_accounting_reconciliation_and_isolation(client:
     assert Decimal(tb["total_closing_debit"]) == Decimal(tb["total_closing_credit"])
 
     bs = client.get(f"/api/v1/companies/{cid}/reports/balance-sheet").json()
-    assert bs["is_balanced"] is True
+    assert bs["is_reconciled"] is True
 
-    pl = client.get(f"/api/v1/companies/{cid}/reports/profit-loss").json()
+    pl = client.get(f"/api/v1/companies/{cid}/reports/profit-and-loss").json()
     assert Decimal(pl["total_income"]) == Decimal("120000.0000")
 
     wip_recon = client.get(f"/api/v1/companies/{cid}/manufacturing/reports/wip-job-costing").json()
@@ -317,4 +330,4 @@ def test_end_to_end_cross_module_accounting_reconciliation_and_isolation(client:
         f"/api/v1/companies/{cid}/costing/budgets",
     ]:
         res = client.get(protected_url)
-        assert res.status_code == 403, f"Expected 403 on {protected_url}, got {res.status_code}"
+        assert res.status_code == 404, f"Expected 404 on {protected_url}, got {res.status_code}"

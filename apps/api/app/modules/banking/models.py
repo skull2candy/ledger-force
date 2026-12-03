@@ -1,8 +1,8 @@
 """Normalized PostgreSQL models for Bank Accounts, Cheques, Statements & Reconciliation."""
 
+import uuid
 from datetime import date, datetime
 from decimal import Decimal
-import uuid
 
 from sqlalchemy import (
     Boolean,
@@ -19,7 +19,14 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.database import Base, MoneyNumeric, TimestampMixin, UUIDPrimaryKeyMixin, utcnow, zero_money
+from app.core.database import (
+    Base,
+    MoneyNumeric,
+    TimestampMixin,
+    UUIDPrimaryKeyMixin,
+    utcnow,
+    zero_money,
+)
 
 
 class BankImportMapping(Base, UUIDPrimaryKeyMixin, TimestampMixin):

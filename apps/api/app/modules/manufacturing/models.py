@@ -1,13 +1,12 @@
 """Normalized PostgreSQL models for Manufacturing Execution, Production Orders, WIP, Scrap & Job Costing."""
 
-from datetime import date, datetime
-from decimal import Decimal
 import uuid
+from datetime import date
+from decimal import Decimal
 
 from sqlalchemy import (
     CheckConstraint,
     Date,
-    DateTime,
     ForeignKey,
     Index,
     Integer,

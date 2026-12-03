@@ -1,8 +1,8 @@
 """Tests for Inventory Management: FIFO/Weighted Avg, UOM, Transfers, Batch/Serial, BOM, GST & Concurrency."""
 
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
-import threading
 
 from fastapi.testclient import TestClient
 

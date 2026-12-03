@@ -3,8 +3,9 @@
 import logging
 import time
 import uuid
+from collections.abc import Awaitable, Callable
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import Settings, get_settings
@@ -51,7 +52,10 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
     )
 
     @app.middleware("http")
-    async def attach_request_id_and_security_headers(request: Request, call_next):
+    async def attach_request_id_and_security_headers(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
         request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         request.state.request_id = request_id
         t0 = time.perf_counter()

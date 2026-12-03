@@ -1,8 +1,8 @@
 """Normalized PostgreSQL models for Inventory Management, Stock Ledger, Valuation & BOM."""
 
+import uuid
 from datetime import date, datetime
 from decimal import Decimal
-import uuid
 
 from sqlalchemy import (
     Boolean,
@@ -20,7 +20,13 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.database import Base, MoneyNumeric, TimestampMixin, UUIDPrimaryKeyMixin, utcnow, zero_money
+from app.core.database import (
+    Base,
+    MoneyNumeric,
+    TimestampMixin,
+    UUIDPrimaryKeyMixin,
+    zero_money,
+)
 
 
 class InventoryCompanySettings(Base, UUIDPrimaryKeyMixin, TimestampMixin):

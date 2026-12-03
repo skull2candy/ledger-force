@@ -1,7 +1,7 @@
 """FastAPI endpoints for Inventory Masters, Stock Documents, BOMs, Valuation, Ageing & Reconciliation."""
 
-from datetime import date
 import uuid
+from datetime import date
 
 from fastapi import APIRouter, Depends, Header, Query, Request, status
 from pydantic import BaseModel, Field
@@ -13,8 +13,10 @@ from app.core.database import get_db
 from app.modules.companies.service import get_authorized_company
 from app.modules.inventory.models import (
     BillOfMaterial,
+    BomComponent,
     Godown,
     InventoryDocument,
+    InventoryDocumentLine,
     StockBatch,
     StockCategory,
     StockGroup,
@@ -53,7 +55,6 @@ from app.modules.inventory.schemas import (
     UnitResponse,
 )
 from app.modules.inventory.service import (
-    _load_bom,
     _load_document,
     _parse_serials,
     create_bom,

@@ -1,9 +1,9 @@
 """Pydantic v2 schemas for Vouchers, Journal Entries, and Trial Balance."""
 
+import uuid
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
-import uuid
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 

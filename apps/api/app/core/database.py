@@ -1,11 +1,12 @@
 """SQLAlchemy 2 engine, declarative base, and reusable column types."""
 
-from collections.abc import Generator
-from datetime import datetime, timezone
-from decimal import Decimal
 import uuid
+from collections.abc import Generator
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
 
-from sqlalchemy import DateTime, MetaData, Numeric, Uuid, create_engine, event
+from sqlalchemy import DateTime, Engine, MetaData, Numeric, Uuid, create_engine, event
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 from sqlalchemy.types import JSON
@@ -27,7 +28,7 @@ JsonVariant = JSON().with_variant(JSONB(), "postgresql")
 
 def utcnow() -> datetime:
     """Return timezone-aware UTC timestamp."""
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class Base(DeclarativeBase):
@@ -62,7 +63,7 @@ class UUIDPrimaryKeyMixin:
     )
 
 
-def build_engine(database_url: str | None = None):
+def build_engine(database_url: str | None = None) -> Engine:
     """Create SQLAlchemy engine with pool pre-ping and production pool sizing enabled."""
     settings = get_settings()
     url = database_url or settings.database_url
@@ -75,7 +76,7 @@ def build_engine(database_url: str | None = None):
         )
 
         @event.listens_for(sqlite_engine, "connect")
-        def _configure_sqlite_pragmas(dbapi_connection, _connection_record) -> None:
+        def _configure_sqlite_pragmas(dbapi_connection: Any, _connection_record: Any) -> None:
             cursor = dbapi_connection.cursor()
             cursor.execute("PRAGMA busy_timeout=5000")
             cursor.execute("PRAGMA foreign_keys=ON")

@@ -1,13 +1,12 @@
 """Business logic for Payroll, Employees, Attendance, Leave, Configurable Statutory Deductions & GL Integration."""
 
-from collections import defaultdict
-from datetime import date, timedelta
-from decimal import Decimal, ROUND_HALF_UP
 import json
 import uuid
+from collections import defaultdict
+from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 
-from fastapi import status
-from sqlalchemy import asc, desc, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
 from app.core.audit import record_audit_event
@@ -42,8 +41,8 @@ from app.modules.payroll.schemas import (
     AttendanceEntryResponse,
     EmployeeCreateRequest,
     EmployeeResponse,
-    EmployeeSalaryAssignRequest,
     EmployeeSalaryAssignmentResponse,
+    EmployeeSalaryAssignRequest,
     LeaveRequestCreateRequest,
     LeaveRequestResponse,
     LeaveTypeCreateRequest,
@@ -1262,16 +1261,16 @@ def create_and_calculate_payroll_run(
         struct = structs[assign.structure_id]
 
         # Attendance LOP & OT aggregation
-        emp_att = [a for a in attendance_rows if a.employee_id == emp.id]
+        emp_att = [att for att in attendance_rows if att.employee_id == emp.id]
         att_lop = Decimal("0.00")
         ot_hours = Decimal("0.00")
         logged_dates: set[date] = set()
-        for a in emp_att:
-            logged_dates.add(a.attendance_date)
-            ot_hours += a.overtime_hours
-            if a.status in ("ABSENT", "UNPAID_LEAVE"):
+        for att in emp_att:
+            logged_dates.add(att.attendance_date)
+            ot_hours += att.overtime_hours
+            if att.status in ("ABSENT", "UNPAID_LEAVE"):
                 att_lop += Decimal("1.00")
-            elif a.status == "HALF_DAY":
+            elif att.status == "HALF_DAY":
                 att_lop += Decimal("0.50")
 
         leave_lop = Decimal("0.00")
@@ -1302,7 +1301,7 @@ def create_and_calculate_payroll_run(
         if basic_earned == Decimal("0.0000"):
             basic_earned = _q2(base_monthly * proration).quantize(Decimal("0.0001"))
 
-        breakdown: list[dict] = []
+        breakdown: list[dict[str, object]] = []
         gross = Decimal("0.0000")
         pf_wages = Decimal("0.0000")
         esi_wages = Decimal("0.0000")

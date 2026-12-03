@@ -1,20 +1,24 @@
 """Financial Reporting, Configurable Mappings, Reconciliation, Executive Intelligence, and Export API routes."""
 
+import uuid
 from datetime import date
 from decimal import Decimal
-import uuid
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy.orm import Session
 
-from app.core.context import TenantContext, require_permission
+from app.core.context import TenantContext, get_tenant_context, require_permission
 from app.core.database import get_db
 from app.core.exceptions import AppError
-from app.modules.companies.service import get_authorized_company
+from app.modules.companies.service import (
+    get_authorized_company,
+    lock_financial_year,
+    transition_financial_year_status,
+)
 from app.modules.ledger.schemas import TrialBalanceResponse
 from app.modules.ledger.service import compute_trial_balance
 from app.modules.reports.executive import build_executive_summary, build_suspense_workbench
-from app.modules.reports.export import build_excel_workbook, build_pdf_report
+from app.modules.reports.export import ReportTable, build_excel_workbook, build_pdf_report
 from app.modules.reports.schemas import (
     AgeingReportResponse,
     BalanceSheetResponse,
@@ -30,8 +34,10 @@ from app.modules.reports.schemas import (
     ReportAccountMappingResponse,
     ReportAccountMappingUpsertRequest,
     SuspenseWorkbenchResponse,
+    YearEndReviewResponse,
 )
 from app.modules.reports.service import (
+    _resolve_fy,
     get_ageing_report,
     get_balance_sheet,
     get_cash_flow_statement,
@@ -45,6 +51,13 @@ from app.modules.reports.service import (
     seed_default_report_mappings,
     upsert_report_mapping,
 )
+from app.modules.reports.statement_tables import (
+    balance_sheet_table,
+    cash_flow_table,
+    profit_and_loss_table,
+    trial_balance_table,
+)
+from app.modules.reports.year_end import export_year_end_accounts, load_year_end_accounts
 
 router = APIRouter(tags=["financial-reports"])
 
@@ -401,6 +414,67 @@ def suspense_workbench_endpoint(
     )
 
 
+@router.get("/companies/{company_id}/reports/year-end", response_model=YearEndReviewResponse)
+def year_end_review_endpoint(
+    company_id: uuid.UUID,
+    financial_year_id: uuid.UUID,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> YearEndReviewResponse:
+    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id, permission="ledger:read")
+    year = _resolve_fy(db, ctx=ctx, company=company, financial_year_id=financial_year_id)
+    return load_year_end_accounts(db, ctx=ctx, company=company, year=year).review
+
+
+@router.get("/companies/{company_id}/reports/year-end/export")
+def year_end_workbook_endpoint(
+    company_id: uuid.UUID,
+    financial_year_id: uuid.UUID,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> Response:
+    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id, permission="ledger:read")
+    year = _resolve_fy(db, ctx=ctx, company=company, financial_year_id=financial_year_id)
+    filename = f"{company.code}-accounts-{year.end_date.isoformat()}.xlsx"
+    return Response(
+        content=export_year_end_accounts(db, ctx=ctx, company=company, year=year),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post("/companies/{company_id}/reports/year-end/close", response_model=YearEndReviewResponse)
+def year_end_close_endpoint(
+    company_id: uuid.UUID,
+    financial_year_id: uuid.UUID,
+    request: Request,
+    ctx: TenantContext = Depends(get_tenant_context),
+    db: Session = Depends(get_db),
+) -> YearEndReviewResponse:
+    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id, permission="fy:close")
+    year = lock_financial_year(db, company=company, financial_year_id=financial_year_id)
+    review = load_year_end_accounts(db, ctx=ctx, company=company, year=year).review
+    if review.status == "CLOSED":
+        return review
+    if review.status != "LOCKED" or not review.is_ready:
+        raise AppError(
+            code="YEAR_END_REVIEW_REQUIRED",
+            message="Lock the period and clear outstanding year-end checks before closing.",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+    transition_financial_year_status(
+        db,
+        ctx=ctx,
+        company=company,
+        fy_id=year.id,
+        new_status="CLOSED",
+        reason="Closed after year-end review",
+        request_id=getattr(request.state, "request_id", None),
+        ip_address=request.client.host if request.client else None,
+    )
+    return review.model_copy(update={"status": "CLOSED"})
+
+
 @router.get("/companies/{company_id}/reports/{report_slug}/export")
 def export_financial_report_endpoint(
     company_id: uuid.UUID,
@@ -410,21 +484,23 @@ def export_financial_report_endpoint(
     from_date: date | None = Query(default=None),
     to_date: date | None = Query(default=None),
     as_of_date: date | None = Query(default=None),
+    comparative_fy_id: uuid.UUID | None = Query(default=None),
     branch_id: uuid.UUID | None = Query(default=None),
     party_type: str = Query(default="RECEIVABLE"),
     method: CashFlowMethod = Query(default="INDIRECT"),
     ledger_id: uuid.UUID | None = Query(default=None),
     ctx: TenantContext = Depends(require_permission("ledger:read")),
     db: Session = Depends(get_db),
-):
+) -> Response:
     """Export any financial statement or register as Excel (.xlsx) or printable PDF."""
-    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id)
+    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id, permission="ledger:read")
 
     title = f"{company.name} — {report_slug.replace('-', ' ').title()}"
     subtitle = f"Company: {company.code} | Currency: {company.base_currency}"
     headers: list[str]
     rows: list[list[str]]
     totals_row: list[str] | None = None
+    report_table: ReportTable | None = None
 
     if report_slug == "trial-balance":
         tb: TrialBalanceResponse = compute_trial_balance(
@@ -437,32 +513,7 @@ def export_financial_report_endpoint(
             branch_id=branch_id,
         )
         subtitle = f"{company.name} ({company.code}) | {tb.financial_year_label} | Currency: {tb.currency_code}"
-        headers = ["Code", "Ledger", "Group", "Open Dr", "Open Cr", "Period Dr", "Period Cr", "Close Dr", "Close Cr"]
-        rows = [
-            [
-                r.ledger_code,
-                r.ledger_name,
-                r.account_group_name,
-                r.opening_debit,
-                r.opening_credit,
-                r.period_debit,
-                r.period_credit,
-                r.closing_debit,
-                r.closing_credit,
-            ]
-            for r in tb.rows
-        ]
-        totals_row = [
-            "TOTAL",
-            "",
-            "",
-            tb.total_opening_debit,
-            tb.total_opening_credit,
-            tb.total_period_debit,
-            tb.total_period_credit,
-            tb.total_closing_debit,
-            tb.total_closing_credit,
-        ]
+        report_table = trial_balance_table(tb)
     elif report_slug == "balance-sheet":
         bs = get_balance_sheet(
             db,
@@ -470,19 +521,13 @@ def export_financial_report_endpoint(
             company=company,
             financial_year_id=financial_year_id,
             as_of_date=as_of_date,
+            comparative_fy_id=comparative_fy_id,
             branch_id=branch_id,
         )
         subtitle = f"As of {bs.as_of_date.isoformat()} | Currency: {bs.currency_code}"
-        headers = ["Side", "Section", "Ledger", "Amount"]
-        rows = []
-        for sec in bs.equity_and_liabilities:
-            for item in sec.items:
-                rows.append(["Equity & Liabilities", sec.label, item.ledger_name, item.amount])
-        rows.append(["Equity & Liabilities", "Current Period Net Profit", "Net Profit", bs.current_period_net_profit])
-        for sec in bs.assets:
-            for item in sec.items:
-                rows.append(["Assets", sec.label, item.ledger_name, item.amount])
-        totals_row = ["TOTAL", f"Liab+Eq: {bs.total_equity_and_liabilities}", f"Assets: {bs.total_assets}", bs.difference]
+        if bs.comparative_as_of_date:
+            subtitle += f" | Comparative as of {bs.comparative_as_of_date.isoformat()}"
+        report_table = balance_sheet_table(bs)
     elif report_slug == "profit-and-loss":
         pnl = get_profit_and_loss(
             db,
@@ -491,18 +536,13 @@ def export_financial_report_endpoint(
             financial_year_id=financial_year_id,
             from_date=from_date,
             to_date=to_date,
+            comparative_fy_id=comparative_fy_id,
             branch_id=branch_id,
         )
         subtitle = f"{pnl.from_date.isoformat()} to {pnl.to_date.isoformat()} | Currency: {pnl.currency_code}"
-        headers = ["Side", "Section", "Ledger", "Amount"]
-        rows = []
-        for sec in pnl.income_sections:
-            for item in sec.items:
-                rows.append(["Income", sec.label, item.ledger_name, item.amount])
-        for sec in pnl.expense_sections:
-            for item in sec.items:
-                rows.append(["Expense", sec.label, item.ledger_name, item.amount])
-        totals_row = ["SUMMARY", f"Gross Profit: {pnl.gross_profit}", f"Total Income: {pnl.total_income}", f"Net Profit: {pnl.net_profit}"]
+        if pnl.comparative_from_date and pnl.comparative_to_date:
+            subtitle += f" | Comparative {pnl.comparative_from_date} to {pnl.comparative_to_date}"
+        report_table = profit_and_loss_table(pnl)
     elif report_slug == "day-book":
         day_rows = get_day_book(
             db,
@@ -605,13 +645,8 @@ def export_financial_report_endpoint(
             to_date=to_date,
             branch_id=branch_id,
         )
-        headers = ["Activity", "Item", "Amount"]
-        rows = (
-            [["Operating", i.label, i.amount] for i in cf.operating_items]
-            + [["Investing", i.label, i.amount] for i in cf.investing_items]
-            + [["Financing", i.label, i.amount] for i in cf.financing_items]
-        )
-        totals_row = ["SUMMARY", f"Opening: {cf.opening_cash_and_equivalents}", f"Closing: {cf.closing_cash_and_equivalents}"]
+        subtitle = f"{cf.from_date} to {cf.to_date} | {cf.method.title()} method | {cf.currency_code}"
+        report_table = cash_flow_table(cf)
     elif report_slug == "fund-flow":
         ff = get_fund_flow_statement(
             db,
@@ -651,6 +686,11 @@ def export_financial_report_endpoint(
             status_code=status.HTTP_404_NOT_FOUND,
         )
 
+    if report_table:
+        headers = report_table.headers
+        rows = report_table.rows
+        totals_row = report_table.totals_row
+
     if format == "xlsx":
         payload_bytes = build_excel_workbook(
             title=title,
@@ -658,6 +698,7 @@ def export_financial_report_endpoint(
             headers=headers,
             rows=rows,
             totals_row=totals_row,
+            amount_columns=report_table.amount_columns if report_table else (),
         )
         return Response(
             content=payload_bytes,

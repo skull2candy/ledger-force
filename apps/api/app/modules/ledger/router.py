@@ -1,7 +1,7 @@
 """FastAPI endpoints for Vouchers, General Ledger Posting, Reversals, and Trial Balance."""
 
-from datetime import date
 import uuid
+from datetime import date
 
 from fastapi import APIRouter, Depends, Header, Query, Request, status
 from sqlalchemy import select
@@ -210,7 +210,7 @@ def create_voucher_endpoint(
     db: Session = Depends(get_db),
 ) -> VoucherResponse:
     """Create a DRAFT voucher."""
-    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id)
+    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id, permission="voucher:post")
     voucher = create_draft_voucher(
         db,
         ctx=ctx,
@@ -250,7 +250,7 @@ def update_voucher_endpoint(
     db: Session = Depends(get_db),
 ) -> VoucherResponse:
     """Edit an unposted voucher."""
-    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id)
+    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id, permission="voucher:post")
     voucher = update_draft_voucher(
         db,
         ctx=ctx,
@@ -272,7 +272,7 @@ def validate_voucher_endpoint(
     db: Session = Depends(get_db),
 ) -> VoucherResponse:
     """Validate accounting invariants and transition voucher to VALIDATED."""
-    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id)
+    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id, permission="voucher:post")
     voucher = validate_voucher(
         db,
         ctx=ctx,
@@ -293,7 +293,7 @@ def approve_voucher_endpoint(
     db: Session = Depends(get_db),
 ) -> VoucherResponse:
     """Approve a validated voucher prior to General Ledger posting."""
-    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id)
+    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id, permission="voucher:approve")
     voucher = approve_voucher(
         db,
         ctx=ctx,
@@ -316,7 +316,7 @@ def post_voucher_endpoint(
     db: Session = Depends(get_db),
 ) -> VoucherResponse:
     """Atomically post a voucher into General Ledger with idempotency and locked numbering."""
-    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id)
+    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id, permission="voucher:post")
     idem_key = idempotency_key_header or (payload.idempotency_key if payload else None)
     voucher = post_voucher(
         db,
@@ -341,7 +341,7 @@ def reverse_voucher_endpoint(
     db: Session = Depends(get_db),
 ) -> VoucherResponse:
     """Reverse a posted voucher via a documented mirror reversal voucher."""
-    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id)
+    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id, permission="voucher:reverse")
     idem_key = idempotency_key_header or payload.idempotency_key
     reversal = reverse_voucher(
         db,

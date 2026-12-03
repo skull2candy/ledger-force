@@ -89,6 +89,7 @@ const SESSION_CONTEXT = {
     "company:switch",
     "fy:read",
     "fy:create",
+    "fy:close",
     "audit:read",
     "ledger:read",
     "ledger:write",
@@ -168,6 +169,10 @@ async function installWorkspaceApiRoutes(page: Page): Promise<void> {
       const comp = SESSION_CONTEXT.companies.find((c) => c.id === activeCompanyId)!;
       const fy = SESSION_CONTEXT.financial_years.find((f) => f.id === activeFyId)!;
       return json({ ...SESSION_CONTEXT, active_company: comp, active_financial_year: fy });
+    }
+
+    if (path.endsWith("/reports/executive-summary")) {
+      return json({ error: { code: "UNAVAILABLE", message: "Executive reports are unavailable." } }, 503);
     }
 
     if (path === "/api/v1/audit-logs") {
@@ -391,11 +396,15 @@ test.describe("LedgerForge ERP UI/UX Refinement & Accessibility", () => {
     await assertAccessible(page, "/ Overview (dark)");
 
     // 2. Company switcher triggers toast notification + notification bell
-    await page.getByLabel("Active company").selectOption(COMP2_ID);
+    await page.getByRole("button", { name: /Active company/ }).click();
+    await page.getByRole("dialog", { name: "Switch Active Company" })
+      .getByRole("button", { name: /Deshmukh Exports LLP/ }).click();
     await expect(page.getByText("Active company switched")).toBeVisible();
     await page.getByRole("button", { name: "Notifications" }).click();
-    await expect(page.getByRole("dialog", { name: "Workspace Notifications" })).toBeVisible();
+    const activity = page.getByRole("region", { name: "Workspace Activity" });
+    await expect(activity).toBeVisible();
     await page.keyboard.press("Escape");
+    await expect(activity).toBeHidden();
 
     // 3. Command Palette navigation (Ctrl+K -> Payroll -> Enter) & Breadcrumbs check
     await page.keyboard.press("Control+k");
@@ -426,6 +435,117 @@ test.describe("LedgerForge ERP UI/UX Refinement & Accessibility", () => {
     await page.getByRole("button", { name: "Collapse sidebar" }).click();
     await page.reload();
     await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+  });
+
+  test("financial statements support comparison, ledger drill-down and a confirmed year-end close", async ({ page }) => {
+    await installWorkspaceApiRoutes(page);
+    let closed = false;
+    const ledgerId = "44444444-4444-4444-8444-444444444444";
+    const statementBase = {
+      company_id: COMP1_ID, financial_year_id: FY1_ID, currency_code: "INR",
+    };
+    const bankItem = {
+      ledger_id: ledgerId, ledger_code: "BANK01", ledger_name: "Operating Bank",
+      amount: "180000.0000", comparative_amount: "150000.0000",
+    };
+    const section = {
+      section: "CURRENT_ASSET", label: "Current assets", total: "180000.0000",
+      comparative_total: "150000.0000", items: [bankItem],
+    };
+    await page.route("**/api/v1/companies/*/reports/**", async (route) => {
+      const url = new URL(route.request().url());
+      const slug = url.pathname.split("/reports/")[1];
+      const comparison = url.searchParams.has("comparative_fy_id");
+      const dates = { from_date: "2026-04-01", to_date: "2027-03-31" };
+      if (slug === "balance-sheet") {
+        return route.fulfill({ json: {
+          ...statementBase, as_of_date: dates.to_date, comparative_as_of_date: comparison ? "2026-03-31" : null,
+          total_assets: "180000.0000", total_equity_and_liabilities: "180000.0000", difference: "0",
+          comparative_total_assets: "150000.0000", comparative_total_equity_and_liabilities: "150000.0000",
+          assets: [section], equity_and_liabilities: [{
+            ...section, section: "EQUITY_RESERVES", label: "Capital and reserves",
+            items: [{ ...bankItem, ledger_id: null, ledger_code: null, ledger_name: "Retained earnings" }],
+          }], is_reconciled: true,
+        } });
+      }
+      if (slug === "profit-and-loss") {
+        return route.fulfill({ json: {
+          ...statementBase, ...dates, gross_profit: "42000", net_profit: "35000", total_income: "92000",
+          total_expense: "57000", income_sections: [], expense_sections: [],
+        } });
+      }
+      if (slug === "cash-flow") {
+        return route.fulfill({ json: {
+          ...statementBase, ...dates, method: "DIRECT", opening_cash_and_equivalents: "150000",
+          closing_cash_and_equivalents: "180000", net_change_in_cash: "30000", is_reconciled: true,
+          net_operating: "32000", net_investing: "-2000", net_financing: "0",
+          operating_items: [], investing_items: [], financing_items: [],
+        } });
+      }
+      if (slug === "trial-balance") {
+        return route.fulfill({ json: {
+          ...statementBase, is_balanced: true, total_opening_debit: "150000", total_opening_credit: "150000",
+          total_period_debit: "30000", total_period_credit: "30000", total_closing_debit: "180000",
+          total_closing_credit: "180000", rows: [],
+        } });
+      }
+      if (slug === "general-ledger") {
+        return route.fulfill({ json: {
+          ...dates, currency_code: "INR", opening_balance: "150000", opening_direction: "DEBIT",
+          closing_balance: "180000", closing_direction: "DEBIT", entries: [],
+        } });
+      }
+      if (slug === "year-end" || slug === "year-end/close") {
+        if (slug === "year-end/close") closed = true;
+        return route.fulfill({ json: {
+          ...dates, financial_year_id: FY1_ID, label: "FY 2026-27", status: closed ? "CLOSED" : "LOCKED",
+          trial_balance_balanced: true, balance_sheet_reconciled: true, cash_flow_reconciled: true,
+          imported_bank_lines: 48, unreconciled_bank_lines: 0, unposted_vouchers: 0, is_ready: true,
+        } });
+      }
+      return route.fallback();
+    });
+    await page.route("**/companies/*/branches", (route) => route.fulfill({
+      json: [{ id: "head-office", code: "HO", name: "Head office", is_active: true }],
+    }));
+
+    await page.goto("/reports/statements");
+    await expect(page.getByRole("heading", { name: "Financial statements", exact: true })).toBeVisible();
+    await expect(page.getByText("Balance Sheet reconciled")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Accounts pack" })).toHaveAttribute("href", /year-end\/export/);
+    await assertAccessible(page, "Financial statements");
+
+    await page.getByLabel("Compare with").selectOption(FY2_ID);
+    await page.getByLabel("Branch", { exact: true }).selectOption("head-office");
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    await expect(page.getByRole("columnheader", { name: "Comparative" }).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Excel (.xlsx)" }))
+      .toHaveAttribute("href", /branch_id=head-office.*comparative_fy_id=/);
+
+    await page.getByRole("button", { name: "View ledger: Operating Bank" }).click();
+    const ledgerDialog = page.getByRole("dialog", { name: "Operating Bank" });
+    await expect(ledgerDialog.getByText("Closing balance")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(ledgerDialog).toBeHidden();
+
+    await page.getByRole("tab", { name: "Cash Flow" }).click();
+    await page.getByRole("button", { name: /Investing/ }).click();
+    await expect(page.getByRole("table", { name: "Investing cash flows" })).toBeVisible();
+
+    await page.getByRole("tab", { name: "Year-end review" }).click();
+    await expect(page.getByText("48 statement lines reconciled")).toBeVisible();
+    await page.getByRole("button", { name: "Close financial year" }).click();
+    await page.getByRole("button", { name: "Confirm close" }).click();
+    await expect(page.getByText("Closed", { exact: true })).toBeVisible();
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("tab", { name: "Balance Sheet" }).click();
+    await expect(page.getByText("Balance Sheet reconciled")).toBeVisible();
+    const width = await page.locator("#lf-main-content").evaluate((element) => element.scrollWidth);
+    expect(width).toBeLessThanOrEqual(390);
+    await page.getByRole("button", { name: "Toggle color theme" }).click();
+    await expect(page.locator("html")).toHaveClass(/dark/);
+    await assertAccessible(page, "Financial statements (mobile dark)");
   });
 
   test("keyboard-first voucher entry + Costing, Manufacturing & Trial Balance routes pass WCAG checks", async ({

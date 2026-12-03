@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -21,12 +21,18 @@ class Settings(BaseSettings):
     app_version: str = "0.1.0"
     api_v1_prefix: str = "/api/v1"
 
-    database_url: str = "postgresql+psycopg://ledgerforge:ledgerforge_dev_change_me@localhost:5432/ledgerforge"
+    database_url: str = Field(
+        default="postgresql+psycopg://ledgerforge:ledgerforge_dev_change_me@localhost:5432/ledgerforge",
+        validation_alias=AliasChoices("database_url", "postgres_url"),
+    )
     db_pool_size: int = Field(default=10, ge=1, le=100)
     db_max_overflow: int = Field(default=20, ge=0, le=100)
     db_pool_timeout: int = Field(default=30, ge=5, le=120)
 
-    redis_url: str = "redis://localhost:6379/0"
+    redis_url: str = Field(
+        default="redis://localhost:6379/0",
+        validation_alias=AliasChoices("redis_url", "kv_url"),
+    )
     celery_broker_url: str = "redis://localhost:6379/1"
     celery_result_backend: str = "redis://localhost:6379/2"
 
@@ -51,6 +57,15 @@ class Settings(BaseSettings):
     def cors_origins(self) -> list[str]:
         """Return parsed list of allowed CORS origins."""
         return [origin.strip() for origin in self.allowed_origins.split(",") if origin.strip()]
+
+    @field_validator("database_url")
+    @classmethod
+    def use_psycopg_driver(cls, value: str) -> str:
+        """Use the installed psycopg driver with hosted PostgreSQL URLs."""
+        scheme, separator, address = value.partition("://")
+        if scheme in ("postgres", "postgresql") and separator:
+            return f"postgresql+psycopg://{address}"
+        return value
 
     @model_validator(mode="after")
     def validate_production_security(self) -> "Settings":

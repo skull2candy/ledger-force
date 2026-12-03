@@ -1,8 +1,8 @@
 """Normalized PostgreSQL models for Cost Accounting, Allocations, Budgets & Project Profitability."""
 
+import uuid
 from datetime import date, datetime
 from decimal import Decimal
-import uuid
 
 from sqlalchemy import (
     Boolean,

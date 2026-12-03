@@ -1,8 +1,8 @@
 """Pydantic schemas for authentication, sessions, and MFA."""
 
+import uuid
 from datetime import datetime
 from typing import Any
-import uuid
 
 from pydantic import BaseModel, EmailStr, Field
 

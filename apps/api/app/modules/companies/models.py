@@ -1,7 +1,7 @@
 """Company, company membership, and financial year models."""
 
-from datetime import date, datetime
 import uuid
+from datetime import date, datetime
 
 from sqlalchemy import (
     Boolean,

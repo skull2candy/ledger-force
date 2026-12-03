@@ -50,7 +50,7 @@ def _setup_enterprise_company(client: TestClient) -> tuple[str, dict[str, str], 
     groups = {g["code"]: g for g in client.get(f"/api/v1/companies/{cid}/account-groups").json()}
     ledger_specs = [
         ("BANK01", "HDFC Operating Bank", "BANK", "BANK", {"amount": "1000000.00", "direction": "DEBIT"}),
-        ("EQ01", "Share Capital", "CAPITAL", "EQUITY", None),
+        ("EQ01", "Share Capital", "CAPITAL", "EQUITY", {"amount": "1000000.00", "direction": "CREDIT"}),
         ("RM_INV", "Raw Material Inventory", "CUR_AST", "ASSET", None),
         ("WIP_INV", "Manufacturing WIP Inventory", "CUR_AST", "ASSET", None),
         ("FG_INV", "Finished Goods Inventory", "CUR_AST", "ASSET", None),
@@ -82,24 +82,12 @@ def _setup_enterprise_company(client: TestClient) -> tuple[str, dict[str, str], 
                 "name": name,
                 "ledger_type": ltype,
                 "allow_cost_centre": True,
-                "opening_balance": ob,
+                "tax_category": ob if isinstance(ob, str) else None,
+                "opening_balance": ob if isinstance(ob, dict) else None,
             },
         )
         assert res.status_code == 201, res.text
         ledgers[code] = res.json()
-
-    # Balance opening credit on EQ01 so Trial Balance starts 100% balanced
-    client.post(
-        f"/api/v1/companies/{cid}/ledgers",
-        headers=hdr,
-        json={
-            "account_group_id": groups["CAPITAL"]["id"],
-            "code": "CAP_BAL",
-            "name": "Opening Equity Offset",
-            "ledger_type": "GENERAL",
-            "opening_balance": {"amount": "1000000.00", "direction": "CREDIT"},
-        },
-    )
 
     cat = client.post(
         f"/api/v1/companies/{cid}/cost-categories",
@@ -303,7 +291,7 @@ def test_manufacturing_production_orders_wip_scrap_wastage_and_gl_tieout(client:
     uom = client.post(
         f"/api/v1/companies/{cid}/inventory/units",
         headers=hdr,
-        json={"code": "NOS", "name": "Numbers", "decimal_places": 2},
+        json={"symbol": "NOS", "formal_name": "Numbers", "decimal_places": 2},
     ).json()
     gd_raw = client.post(f"/api/v1/companies/{cid}/inventory/godowns", headers=hdr, json={"code": "RM_GD", "name": "Raw Store"}).json()
     gd_fg = client.post(f"/api/v1/companies/{cid}/inventory/godowns", headers=hdr, json={"code": "FG_GD", "name": "FG Store"}).json()
@@ -338,7 +326,7 @@ def test_manufacturing_production_orders_wip_scrap_wastage_and_gl_tieout(client:
         json={
             "sku": "STEEL-SCRAP",
             "name": "Steel Turnings Scrap",
-            "item_type": "SCRAP",
+            "item_type": "GOODS",
             "base_unit_id": uom["id"],
             "valuation_method": "WEIGHTED_AVG",
             "inventory_asset_ledger_id": ledgers["SCRAP_INV"]["id"],
@@ -732,6 +720,6 @@ def test_payroll_statutory_attendance_leave_gl_and_payments(client: TestClient) 
         },
     )
     assert reg2.status_code == 201
-    assert client.get(f"/api/v1/companies/{cid}/payroll/employees").status_code == 403
-    assert client.get(f"/api/v1/companies/{cid}/costing/budgets").status_code == 403
-    assert client.get(f"/api/v1/companies/{cid}/manufacturing/production-orders").status_code == 403
+    assert client.get(f"/api/v1/companies/{cid}/payroll/employees").status_code == 404
+    assert client.get(f"/api/v1/companies/{cid}/costing/budgets").status_code == 404
+    assert client.get(f"/api/v1/companies/{cid}/manufacturing/production-orders").status_code == 404

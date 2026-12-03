@@ -1,8 +1,9 @@
 """Authentication, CSRF verification, and tenant/company context dependencies."""
 
-from dataclasses import dataclass
-from datetime import datetime, timezone
 import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
 
 from fastapi import Depends, Request, status
 from sqlalchemy import select, text
@@ -48,7 +49,7 @@ class TenantContext:
 
 def _ensure_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
+        return dt.replace(tzinfo=UTC)
     return dt
 
 
@@ -241,7 +242,7 @@ def get_tenant_context(
     )
 
 
-def require_permission(permission: str):
+def require_permission(permission: str) -> Callable[[TenantContext], TenantContext]:
     """Return a FastAPI dependency that enforces a specific RBAC permission."""
 
     def _dependency(ctx: TenantContext = Depends(get_tenant_context)) -> TenantContext:

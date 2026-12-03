@@ -1,0 +1,122 @@
+.hero {
+  position: relative;
+  display: grid;
+  align-items: end;
+  gap: 1.5rem;
+  overflow: hidden;
+  isolation: isolate;
+  border-radius: 1.25rem;
+  padding: clamp(1.25rem, 3.2vw, 2.5rem);
+  background:
+    radial-gradient(ellipse at 90% 0%, #255d58 0%, transparent 58%),
+    linear-gradient(109deg, #152237, #163b3a);
+  color: #f5faf9;
+  box-shadow: 0 14px 35px rgb(13 40 41 / 14%);
+}
+
+.hero::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 44%;
+  background-image:
+    linear-gradient(rgb(186 236 221 / 12%) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(186 236 221 / 12%) 1px, transparent 1px);
+  background-size: 29px 29px;
+  mask-image: radial-gradient(ellipse at 70% 18%, black 5%, transparent 75%);
+  content: "";
+}
+
+.hero h1 {
+  margin-top: 0.75rem;
+  font-size: clamp(2rem, 4.15vw, 3.4rem);
+  font-weight: 650;
+  line-height: 1.01;
+  letter-spacing: -0.069em;
+  text-wrap: balance;
+}
+
+.heroAction {
+  display: inline-flex;
+  min-height: 2.6rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 1px solid rgb(195 240 226 / 34%);
+  border-radius: 0.6rem;
+  padding-inline: 0.9rem;
+  background: rgb(255 255 255 / 8%);
+  color: #eefaf6;
+  font-size: 0.83rem;
+  font-weight: 600;
+  transition: background 160ms ease, color 160ms ease;
+}
+
+.heroAction:hover {
+  background: rgb(255 255 255 / 17%);
+}
+
+.heroAction:focus-visible {
+  outline-color: #b6f5df;
+}
+
+.primaryAction {
+  border-color: transparent;
+  background: #c2f4e2;
+  color: #113330;
+}
+
+.primaryAction:hover {
+  background: #e2faef;
+}
+
+.metric {
+  min-width: 0;
+  min-height: 6.75rem;
+  border: 1px solid var(--lf-border);
+  border-radius: 1rem;
+  padding: 1rem;
+  background: var(--lf-surface);
+  text-align: left;
+  transition: background 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.metric:hover,
+.metric[aria-pressed="true"] {
+  border-color: var(--lf-teal);
+  background: var(--lf-teal-soft);
+  box-shadow: 0 3px 10px rgb(20 69 67 / 6%);
+}
+
+.metricValue {
+  display: block;
+  margin-top: 0.55rem;
+  overflow-wrap: anywhere;
+  font-size: clamp(1rem, 2vw, 1.3rem);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+
+@media (min-width: 58rem) {
+  .hero {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+@media print {
+  .report {
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    background: white;
+  }
+
+  .report table {
+    break-inside: auto;
+  }
+
+  .report tr {
+    break-inside: avoid;
+  }
+}

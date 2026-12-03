@@ -26,7 +26,7 @@ const ROUTES = [
   { label: "Vouchers & Journal Register", href: "/vouchers", keyword: "voucher journal contra payment receipt sales purchase debit credit note post" },
   { label: "New Voucher Entry", href: "/vouchers/new", keyword: "create voucher entry journal" },
   { label: "Trial Balance Report", href: "/reports/trial-balance", keyword: "trial balance debit credit closing" },
-  { label: "Balance Sheet & Profit & Loss", href: "/reports/statements", keyword: "balance sheet profit loss p&l schedule iii comparative" },
+  { label: "Financial Statements", href: "/reports/statements", keyword: "balance sheet profit loss p&l cash flow trial balance accounts pack year-end close comparative" },
   { label: "Books (Day Book, GL, Cash & Bank)", href: "/reports/books", keyword: "day book general ledger cash book bank book journal register" },
   { label: "Cash Flow, Fund Flow, Ageing & Cost Centres", href: "/reports/analysis", keyword: "cash flow direct indirect fund flow receivables payables ageing group summary cost centre" },
   { label: "Report Account Mappings & Branches", href: "/reports/mappings", keyword: "mapping branch schedule iii working capital" },

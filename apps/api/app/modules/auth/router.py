@@ -77,9 +77,9 @@ def register(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
     _: None = Depends(auth_rate_limiter()),
-) -> dict:
+) -> dict[str, object]:
     """Register a new user, provision their first organization, and start a session."""
-    user, _, session, raw_token = register_user_and_organization(
+    user, _org, session, raw_token = register_user_and_organization(
         db,
         email=payload.email,
         full_name=payload.full_name,
@@ -107,7 +107,7 @@ def login(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
     _: None = Depends(auth_rate_limiter()),
-) -> dict:
+) -> dict[str, object]:
     """Authenticate an account and establish a cookie-backed session."""
     user, session, raw_token = authenticate_user(
         db,
@@ -160,7 +160,7 @@ def logout(
 def me(
     auth: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
-) -> dict:
+) -> dict[str, object]:
     """Return authenticated user profile, organizations, companies, FYs, and permissions."""
     return build_session_context_payload(db, user=auth.user, session=auth.session)
 
@@ -250,7 +250,7 @@ def accept_invitation(
     db: Session = Depends(get_db),
     settings: Settings = Depends(get_settings),
     _: None = Depends(auth_rate_limiter()),
-) -> dict:
+) -> dict[str, object]:
     """Accept an expiring invitation token and establish a tenant-scoped session."""
     current_user: User | None = None
     raw_cookie = request.cookies.get(settings.session_cookie_name)

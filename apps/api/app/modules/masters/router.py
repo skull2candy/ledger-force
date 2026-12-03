@@ -1,7 +1,7 @@
 """FastAPI endpoints for Accounting Masters (Account Groups, Ledgers, Opening Balances, Cost Centres)."""
 
-from decimal import Decimal
 import uuid
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from sqlalchemy import select
@@ -11,7 +11,13 @@ from app.core.context import TenantContext, require_permission
 from app.core.database import get_db
 from app.core.exceptions import AppError
 from app.modules.companies.service import get_authorized_company
-from app.modules.masters.models import AccountGroup, CostCategory, CostCentre, Ledger, LedgerOpeningBalance
+from app.modules.masters.models import (
+    AccountGroup,
+    CostCategory,
+    CostCentre,
+    Ledger,
+    LedgerOpeningBalance,
+)
 from app.modules.masters.schemas import (
     AccountGroupCreateRequest,
     AccountGroupResponse,

@@ -1,10 +1,10 @@
 """Structured audit trail helper with per-organization SHA-256 hash chaining."""
 
-from datetime import datetime, timezone
 import hashlib
 import json
-from typing import Any
 import uuid
+from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
@@ -18,9 +18,9 @@ GENESIS_AUDIT_HASH = "0" * 64
 def _iso_utc(dt: datetime) -> str:
     """Return a canonical UTC ISO-8601 string invariant across SQLite and PostgreSQL."""
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
+        dt = dt.replace(tzinfo=UTC)
     else:
-        dt = dt.astimezone(timezone.utc)
+        dt = dt.astimezone(UTC)
     return dt.isoformat(timespec="microseconds")
 
 
@@ -28,7 +28,8 @@ def _normalize_metadata(metadata: dict[str, Any] | None) -> dict[str, Any]:
     """Normalize metadata via JSON round-trip so hashed payloads match stored JSON."""
     if not metadata:
         return {}
-    return json.loads(json.dumps(metadata, sort_keys=True, default=str))
+    normalized: dict[str, Any] = json.loads(json.dumps(metadata, sort_keys=True, default=str))
+    return normalized
 
 
 def compute_audit_event_hash(

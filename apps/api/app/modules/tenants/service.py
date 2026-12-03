@@ -1,7 +1,7 @@
 """Organization governance, invitations, quota enforcement, export, and retention service."""
 
-from datetime import datetime, timedelta, timezone
 import uuid
+from datetime import UTC, datetime, timedelta
 
 from fastapi import status
 from sqlalchemy import delete, func, select
@@ -33,7 +33,7 @@ from app.modules.tenants.schemas import (
 
 def _ensure_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
+        return dt.replace(tzinfo=UTC)
     return dt
 
 
@@ -583,7 +583,7 @@ def run_retention_cleanup(
             (UserSession.expires_at <= now) | (UserSession.revoked_at.is_not(None)),
         )
     )
-    purged_count = int(expired_sessions.rowcount or 0)
+    purged_count = int(getattr(expired_sessions, "rowcount", 0) or 0)
 
     stale_invites = list(
         db.scalars(

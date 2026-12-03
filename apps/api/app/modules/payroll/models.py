@@ -1,8 +1,8 @@
 """Normalized PostgreSQL models for Payroll, Attendance, Leave, Statutory Rules & GL Liabilities."""
 
+import uuid
 from datetime import date, datetime
 from decimal import Decimal
-import uuid
 
 from sqlalchemy import (
     Boolean,

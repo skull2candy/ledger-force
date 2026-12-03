@@ -1,8 +1,8 @@
 """Authentication, session management, and MFA domain service."""
 
-from datetime import datetime, timedelta, timezone
 import re
 import uuid
+from datetime import UTC, datetime, timedelta
 
 from fastapi import status
 from sqlalchemy import func, select
@@ -35,7 +35,7 @@ from app.modules.tenants.models import (
 
 def _ensure_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
+        return dt.replace(tzinfo=UTC)
     return dt
 
 

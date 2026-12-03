@@ -1,11 +1,11 @@
 """Inventory Management business logic: FIFO/Weighted Avg costing, Batch/Serial, BOM & GL integration."""
 
-from collections import defaultdict
-from datetime import date
-from decimal import Decimal, ROUND_HALF_UP
 import json
 import re
 import uuid
+from collections import defaultdict
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import status
 from sqlalchemy import asc, desc, func, select
@@ -1120,19 +1120,21 @@ def _apply_inbound_movement(
         )
         db.flush()
 
-    _handle_inbound_serials(
-        db,
-        organization_id=organization_id,
-        company_id=company_id,
-        item=item,
-        godown_id=godown_id,
-        batch_id=batch.id if batch else None,
-        base_qty=base_qty,
-        unit_cost=unit_cost,
-        serial_numbers=serial_numbers,
-        movement_id=mov.id,
-        allow_reactivate=allow_reactivate_serials,
-    )
+    # The outbound step already moves tracked serials to the destination.
+    if movement_type != "TRANSFER_IN":
+        _handle_inbound_serials(
+            db,
+            organization_id=organization_id,
+            company_id=company_id,
+            item=item,
+            godown_id=godown_id,
+            batch_id=batch.id if batch else None,
+            base_qty=base_qty,
+            unit_cost=unit_cost,
+            serial_numbers=serial_numbers,
+            movement_id=mov.id,
+            allow_reactivate=allow_reactivate_serials,
+        )
     return mov
 
 
@@ -1751,7 +1753,6 @@ def post_inventory_document(
                     base_quantity=line.base_quantity,
                     transfer_to_godown_id=line.destination_godown_id,
                 )
-                # Serial numbers already transferred to destination_godown_id cleanly in outbound step; avoid duplicate serial insert
                 in_mov = _apply_inbound_movement(
                     db,
                     organization_id=ctx.organization.id,
@@ -1767,15 +1768,13 @@ def post_inventory_document(
                     item=item,
                     godown_id=line.destination_godown_id,
                     batch=batch,
-                    serial_numbers=[] if item.track_serials else serials,
+                    serial_numbers=serials,
                     txn_quantity=line.txn_quantity,
                     txn_unit_id=line.txn_unit_id,
                     conversion_factor=line.conversion_factor,
                     base_quantity=line.base_quantity,
                     total_cost=out_mov.total_cost,
                 )
-                if item.track_serials and serials:
-                    in_mov.serial_numbers_json = json.dumps(serials)
                 line.batch_id = batch.id if batch else None
                 line.unit_cost = out_mov.unit_cost
                 line.total_cost = out_mov.total_cost

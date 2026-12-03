@@ -1,10 +1,26 @@
 """Pydantic v2 schemas for Financial Reporting and Configurable Mappings."""
 
+import uuid
 from datetime import date
 from typing import Literal
-import uuid
 
 from pydantic import BaseModel, model_validator
+
+
+class YearEndReviewResponse(BaseModel):
+    financial_year_id: uuid.UUID
+    label: str
+    status: Literal["OPEN", "LOCKED", "CLOSED"]
+    start_date: date
+    end_date: date
+    trial_balance_balanced: bool
+    balance_sheet_reconciled: bool
+    cash_flow_reconciled: bool
+    unposted_vouchers: int
+    imported_bank_lines: int
+    unreconciled_bank_lines: int
+    is_ready: bool
+
 
 ReportStatementSection = Literal[
     "EQUITY_SHARE_CAPITAL",

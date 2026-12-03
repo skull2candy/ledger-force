@@ -1,17 +1,17 @@
 """Rigorous tests for Double-Entry General Ledger Engine, invariants, rollback, concurrency, and Trial Balance."""
 
-from concurrent.futures import ThreadPoolExecutor
-from decimal import Decimal
-from pathlib import Path
 import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC
+from decimal import Decimal
+from pathlib import Path
 
-from fastapi.testclient import TestClient
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, func, select
 from sqlalchemy.orm import sessionmaker
 
-from app.core.audit import record_audit_event
 from app.core.context import TenantContext
 from app.core.database import Base
 from app.modules.auth.models import User, UserSession
@@ -349,7 +349,7 @@ def test_posting_rollback_on_mid_transaction_failure(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Verify atomic rollback: simulated failure mid-post leaves zero partial rows or sequence increments."""
-    from datetime import date, datetime, timedelta, timezone
+    from datetime import date, datetime, timedelta
 
     user = User(email="rollback@example.com", full_name="Rollback User", password_hash="hash")
     org = Organization(name="Rollback Org", slug="rollback-org")
@@ -415,7 +415,7 @@ def test_posting_rollback_on_mid_transaction_failure(
         active_organization_id=org.id,
         active_company_id=company.id,
         active_financial_year_id=fy.id,
-        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+        expires_at=datetime.now(UTC) + timedelta(hours=1),
     )
     db_session.add(sess)
     db_session.commit()
@@ -474,7 +474,7 @@ def test_posting_rollback_on_mid_transaction_failure(
 
 def test_concurrent_voucher_posting_assigns_unique_sequential_numbers(tmp_path: Path) -> None:
     """Concurrent posting threads must never generate duplicate voucher numbers."""
-    from datetime import date, datetime, timedelta, timezone
+    from datetime import date, datetime, timedelta
 
     db_file = tmp_path / "concurrent_gl.db"
     engine = create_engine(
@@ -539,7 +539,7 @@ def test_concurrent_voucher_posting_assigns_unique_sequential_numbers(tmp_path: 
             active_organization_id=org.id,
             active_company_id=company.id,
             active_financial_year_id=fy.id,
-            expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+            expires_at=datetime.now(UTC) + timedelta(hours=1),
         )
         db.add(sess)
         db.commit()

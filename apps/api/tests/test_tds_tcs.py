@@ -58,6 +58,7 @@ def _setup_company_for_tds(client: TestClient) -> tuple[str, str, str, dict[str,
         ("VEND_NOPAN", "Unverified Vendor", "CREDITORS", "CREDITOR", None),
         ("CUST_TCS", "Large Steel Buyer", "DEBTORS", "DEBTOR", None),
         ("BANK01", "SBI Current Account", "BANK", "BANK", None),
+        ("CAP01", "Opening Share Capital", "CAPITAL", "EQUITY", None),
     ]
     ledgers: dict[str, dict] = {}
     for code, name, grp_code, ltype, tcat in ledger_specs:
@@ -71,9 +72,10 @@ def _setup_company_for_tds(client: TestClient) -> tuple[str, str, str, dict[str,
                 "name": name,
                 "ledger_type": ltype,
                 "tax_category": tcat,
-                "opening_balance": {"amount": "500000.00", "direction": "DEBIT"}
-                if code == "BANK01"
-                else None,
+                "opening_balance": {
+                    "amount": "500000.00",
+                    "direction": "DEBIT" if code == "BANK01" else "CREDIT",
+                } if code in ("BANK01", "CAP01") else None,
             },
         )
         assert res.status_code == 201, res.text

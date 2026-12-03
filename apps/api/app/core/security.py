@@ -4,9 +4,9 @@ import hashlib
 import hmac
 import secrets
 
+import pyotp
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
-import pyotp
 
 _password_hasher = PasswordHasher(
     time_cost=3,

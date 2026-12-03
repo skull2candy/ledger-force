@@ -1,8 +1,9 @@
 """Business logic for Manufacturing Production Orders, Material Issues, Labour/Overhead Absorption, WIP, Scrap, Wastage & Job Costing."""
 
-from collections import defaultdict
-from decimal import Decimal, ROUND_HALF_UP
 import uuid
+from collections import defaultdict
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import status
 from sqlalchemy import func, select
@@ -62,7 +63,7 @@ def _resolve_fy(
     company: Company,
     financial_year_id: uuid.UUID | None,
     session_fy_id: uuid.UUID | None,
-    on_date,
+    on_date: date,
 ) -> FinancialYear:
     target_id = financial_year_id or session_fy_id
     if target_id is not None:
@@ -179,7 +180,7 @@ def _post_balanced_mfg_voucher(
     fy: FinancialYear,
     branch_id: uuid.UUID | None,
     cost_centre_id: uuid.UUID | None,
-    posting_date,
+    posting_date: date,
     ref_number: str,
     narration: str,
     debits: dict[uuid.UUID, Decimal],
@@ -281,7 +282,7 @@ def _to_order_response(db: Session, company_id: uuid.UUID, order: ProductionOrde
         finished_item_sku=fg_item.sku,
         finished_item_name=fg_item.name,
         output_unit_id=order.output_unit_id,
-        output_unit_code=out_unit.code,
+        output_unit_code=out_unit.symbol,
         source_godown_id=order.source_godown_id,
         finished_godown_id=order.finished_godown_id,
         scrap_godown_id=order.scrap_godown_id,
@@ -310,7 +311,7 @@ def _to_order_response(db: Session, company_id: uuid.UUID, order: ProductionOrde
                 component_sku=items[c.component_item_id].sku,
                 component_name=items[c.component_item_id].name,
                 unit_id=c.unit_id,
-                unit_code=units[c.unit_id].code,
+                unit_code=units[c.unit_id].symbol,
                 planned_qty=str(_q4(c.planned_qty)),
                 scrap_allowance_percent=str(_q4(c.scrap_allowance_percent)),
                 issued_qty=str(_q4(c.issued_qty)),
@@ -1064,7 +1065,7 @@ def close_production_order(
     ctx: TenantContext,
     company: Company,
     order_id: uuid.UUID,
-    close_date,
+    close_date: date,
     variance_ledger_id: uuid.UUID | None,
     request_id: str | None,
     ip_address: str | None,

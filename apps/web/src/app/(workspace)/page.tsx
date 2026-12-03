@@ -5,10 +5,12 @@ import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   Building2,
+  ArrowUpRight,
   CalendarRange,
   FilePlus2,
   GitCompareArrows,
   RefreshCw,
+  Scale,
 } from "lucide-react";
 import type { ExecutiveSummaryResponse } from "@ledgerforge/shared";
 import { useSession } from "@/components/providers/session-provider";
@@ -107,6 +109,26 @@ export default function WorkspaceHomePage() {
           </>
         }
       />
+
+      {!!companyId && !!fyId && (
+        <Link href="/reports/statements"
+          className="group flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--lf-border)] bg-[var(--lf-teal-soft)] px-4 py-4 transition-colors hover:border-[var(--lf-teal)] sm:px-5">
+          <span className="flex items-center gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[var(--lf-surface)] text-[var(--lf-teal)]">
+              <Scale aria-hidden className="h-5 w-5" />
+            </span>
+            <span>
+              <span className="block text-base font-semibold">Financial statements</span>
+              <span className="mt-0.5 block text-sm text-[var(--lf-ink-muted)]">
+                Balance Sheet, Profit &amp; Loss, Cash Flow and year-end review
+              </span>
+            </span>
+          </span>
+          <span className="flex items-center gap-1.5 text-sm font-semibold text-[var(--lf-teal)]">
+            Prepare accounts <ArrowUpRight aria-hidden className="h-4 w-4" />
+          </span>
+        </Link>
+      )}
 
       {!context?.active_company ? (
         <EmptyState

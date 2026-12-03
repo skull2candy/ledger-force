@@ -224,7 +224,7 @@ def update_financial_year_status(
     db: Session = Depends(get_db),
 ) -> FinancialYearResponse:
     """Transition financial year status (OPEN, LOCKED, CLOSED)."""
-    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id)
+    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id, permission="fy:close")
     fy = transition_financial_year_status(
         db,
         ctx=ctx,
@@ -251,7 +251,7 @@ def reopen_financial_year_endpoint(
     db: Session = Depends(get_db),
 ) -> FinancialYearResponse:
     """Explicitly reopen a locked or closed financial year with an audited reason."""
-    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id)
+    company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id, permission="fy:reopen")
     fy = transition_financial_year_status(
         db,
         ctx=ctx,

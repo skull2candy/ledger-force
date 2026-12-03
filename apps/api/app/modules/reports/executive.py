@@ -1,9 +1,9 @@
 """Executive Financial Intelligence & Suspense Workbench aggregations derived from posted GL and subledgers."""
 
+import uuid
 from collections import defaultdict
 from datetime import date
 from decimal import Decimal
-import uuid
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
@@ -16,6 +16,7 @@ from app.modules.gst.models import GstInvoice, GstReconciliationRecord
 from app.modules.ledger.models import JournalEntry, Voucher
 from app.modules.masters.models import CostCentre, Ledger
 from app.modules.reports.schemas import (
+    AgeingRowResponse,
     ExecutiveAgeingBucketResponse,
     ExecutiveBreakdownItemResponse,
     ExecutiveKpiMetricResponse,
@@ -380,16 +381,16 @@ def build_executive_summary(
     cc_actuals: dict[uuid.UUID, Decimal] = defaultdict(Decimal)
 
     for je in je_rows:
-        led = ledger_lookup.get(je.ledger_id)
-        if led is None:
+        je_ledger = ledger_lookup.get(je.ledger_id)
+        if je_ledger is None:
             continue
         ym = f"{je.entry_date.year:04d}-{je.entry_date.month:02d}"
         if ym not in monthly_acc:
             continue
         bucket = monthly_acc[ym]
-        cls = led.account_group.classification
-        grp_code = led.account_group.code
-        section, _, is_wc = mappings[led.id]
+        cls = je_ledger.account_group.classification
+        grp_code = je_ledger.account_group.code
+        section, _, is_wc = mappings[je_ledger.id]
         net_dr_cr = je.base_debit_amount - je.base_credit_amount
 
         if cls == "INCOME":
@@ -401,7 +402,7 @@ def build_executive_summary(
             if je.cost_centre_id is not None:
                 cc_actuals[je.cost_centre_id] += net_dr_cr
 
-        if led.ledger_type in ("CASH", "BANK") or grp_code in ("CASH", "BANK"):
+        if je_ledger.ledger_type in ("CASH", "BANK") or grp_code in ("CASH", "BANK"):
             bucket["cash_in"] += je.base_debit_amount
             bucket["cash_out"] += je.base_credit_amount
 
@@ -782,7 +783,7 @@ def _build_party_concentration(
     company_id: uuid.UUID,
     fy_id: uuid.UUID,
     side: str,
-    fallback_ageing: list,
+    fallback_ageing: list[AgeingRowResponse],
 ) -> list[ExecutiveBreakdownItemResponse]:
     doc_types = ("SALES_INVOICE", "CREDIT_NOTE") if side == "CUSTOMER" else ("PURCHASE_BILL", "DEBIT_NOTE")
     invoices = list(

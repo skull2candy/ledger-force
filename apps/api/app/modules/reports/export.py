@@ -1,14 +1,26 @@
 """Excel (.xlsx) and PDF export generators for Financial Statements and Registers."""
 
+from collections.abc import Sequence
+from dataclasses import dataclass
+from decimal import Decimal
 from io import BytesIO
-from typing import Sequence
+from re import sub
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.worksheet.worksheet import Worksheet
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+
+@dataclass(slots=True)
+class ReportTable:
+    headers: list[str]
+    rows: list[list[str]]
+    totals_row: list[str] | None = None
+    amount_columns: tuple[int, ...] = ()
 
 
 def build_excel_workbook(
@@ -18,17 +30,50 @@ def build_excel_workbook(
     headers: Sequence[str],
     rows: Sequence[Sequence[str]],
     totals_row: Sequence[str] | None = None,
+    amount_columns: tuple[int, ...] = (),
 ) -> bytes:
     """Build a formatted .xlsx workbook using openpyxl."""
     wb = Workbook()
     ws = wb.active
     assert ws is not None
-    ws.title = title[:31]
+    ws.title = sub(r"[\\/*?:\[\]]", " ", title).strip()[:31] or "Report"
+    _write_sheet(
+        ws, title, subtitle, headers, rows, totals_row, amount_columns
+    )
+    return _serialize_workbook(wb)
 
+
+def build_accounts_workbook(
+    subtitle: str, sheets: Sequence[tuple[str, ReportTable]]
+) -> bytes:
+    """Generate the year-end accounts as a single workbook."""
+    wb = Workbook()
+    for index, (name, table) in enumerate(sheets):
+        ws = wb.active if index == 0 else wb.create_sheet()
+        assert ws is not None
+        ws.title = name
+        _write_sheet(
+            ws, name, subtitle, table.headers, table.rows, table.totals_row, table.amount_columns
+        )
+    return _serialize_workbook(wb)
+
+
+def _write_sheet(
+    ws: Worksheet,
+    title: str,
+    subtitle: str,
+    headers: Sequence[str],
+    rows: Sequence[Sequence[str]],
+    totals_row: Sequence[str] | None,
+    amount_columns: tuple[int, ...],
+) -> None:
     ws.append([title])
     ws.append([subtitle])
+    ws["A1"].data_type = "s"
+    ws["A2"].data_type = "s"
     ws.append([])
     ws.append(list(headers))
+    ws.freeze_panes = "A5"
 
     header_row_idx = 4
     header_fill = PatternFill(start_color="065F46", end_color="065F46", fill_type="solid")
@@ -43,10 +88,10 @@ def build_excel_workbook(
         cell.alignment = Alignment(horizontal="left", vertical="center")
 
     for row in rows:
-        ws.append(list(row))
+        _append_report_row(ws, row, amount_columns)
 
     if totals_row is not None:
-        ws.append(list(totals_row))
+        _append_report_row(ws, totals_row, amount_columns)
         tot_idx = ws.max_row
         for col_idx in range(1, len(headers) + 1):
             c = ws.cell(row=tot_idx, column=col_idx)
@@ -62,6 +107,22 @@ def build_excel_workbook(
                 max_len = len(val)
         ws.column_dimensions[col_letter].width = min(max(max_len + 4, 12), 46)
 
+
+def _append_report_row(
+    ws: Worksheet, values: Sequence[str], amount_columns: tuple[int, ...]
+) -> None:
+    ws.append(list(values))
+    for index, value in enumerate(values):
+        cell = ws.cell(row=ws.max_row, column=index + 1)
+        number = Decimal(value) if index in amount_columns and value else None
+        if number is not None and len(number.normalize().as_tuple().digits) <= 15:
+            cell.value = number
+            cell.number_format = "#,##0.00##;(#,##0.00##)"
+        else:
+            cell.data_type = "s"
+
+
+def _serialize_workbook(wb: Workbook) -> bytes:
     buf = BytesIO()
     wb.save(buf)
     return buf.getvalue()

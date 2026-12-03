@@ -1,11 +1,11 @@
 """Tests for Banking Masters, Encryption, Cheques, CSV/XLSX Import, Reconciliation, BRS & Cash Flow."""
 
-from decimal import Decimal
 import io
 import uuid
+from decimal import Decimal
 
-from fastapi.testclient import TestClient
 import openpyxl
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -287,12 +287,12 @@ def test_banking_encryption_cheques_csv_xlsx_reconciliation_brs_and_rbac(
     ).json()
 
     csv_body = (
-        "Txn Date,Description,Ref No,Debit,Credit,Balance\n"
-        "2026-04-05,CHQ PAID BETA SPARES 000101,000101,15000.00,0,85000.00\n"
-        "2026-04-06,UPI SETTLEMENT BATCH,BATCHDEP01,0,10000.00,95000.00\n"
-        "2026-04-07,PARTIAL NEFT TRANCHE,NEFT7788,3000.00,0,92000.00\n"
-        "2026-04-08,SMS & BANK CHARGES,CHG001,250.00,0,91750.00\n"
-    ).encode("utf-8")
+        b"Txn Date,Description,Ref No,Debit,Credit,Balance\n"
+        b"2026-04-05,CHQ PAID BETA SPARES 000101,000101,15000.00,0,85000.00\n"
+        b"2026-04-06,UPI SETTLEMENT BATCH,BATCHDEP01,0,10000.00,95000.00\n"
+        b"2026-04-07,PARTIAL NEFT TRANCHE,NEFT7788,3000.00,0,92000.00\n"
+        b"2026-04-08,SMS & BANK CHARGES,CHG001,250.00,0,91750.00\n"
+    )
 
     imp1 = client.post(
         f"/api/v1/companies/{cid}/banking/accounts/{ba['id']}/statements/import",

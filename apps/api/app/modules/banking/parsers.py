@@ -1,14 +1,14 @@
 """Safe CSV, TSV, and XLSX bank statement parsers with configurable column mappings."""
 
-from collections import Counter
 import csv
-from dataclasses import dataclass
-from datetime import date, datetime
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import hashlib
 import io
 import re
 import uuid
+from collections import Counter
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 import openpyxl
 
@@ -168,31 +168,32 @@ def parse_statement_file(
     parsed: list[ParsedStatementRow] = []
     seen_counts: Counter[tuple[date, str, Decimal, str]] = Counter()
 
-    for offset, row in enumerate(raw_rows[header_idx + 1 :], start=header_idx + 2):
-        def _cell(i: int | None) -> object:
-            if i is None or i >= len(row):
-                return None
-            return row[i]
+    def _cell(target_row: list[object], i: int | None) -> object:
+        if i is None or i >= len(target_row):
+            return None
+        return target_row[i]
 
-        raw_date = _cell(date_idx)
+    for offset, row in enumerate(raw_rows[header_idx + 1 :], start=header_idx + 2):
+        raw_date = _cell(row, date_idx)
         if raw_date is None or str(raw_date).strip() == "":
             continue
 
         txn_date = parse_statement_date(raw_date, preferred_format=mapping.date_format)
+        val_raw = _cell(row, val_date_idx)
         val_date = (
-            parse_statement_date(_cell(val_date_idx), preferred_format=mapping.date_format)
-            if _cell(val_date_idx) not in (None, "")
+            parse_statement_date(val_raw, preferred_format=mapping.date_format)
+            if val_raw not in (None, "")
             else None
         )
-        desc = sanitize_text_cell(_cell(desc_idx)) or "Bank Transaction"
-        ref = sanitize_text_cell(_cell(ref_idx)) or None
+        desc = sanitize_text_cell(_cell(row, desc_idx)) or "Bank Transaction"
+        ref = sanitize_text_cell(_cell(row, ref_idx)) or None
 
         direction: str
         amount: Decimal | None = None
 
         if debit_idx is not None and credit_idx is not None:
-            dr_val = parse_decimal_cell(_cell(debit_idx)) or Decimal("0.0000")
-            cr_val = parse_decimal_cell(_cell(credit_idx)) or Decimal("0.0000")
+            dr_val = parse_decimal_cell(_cell(row, debit_idx)) or Decimal("0.0000")
+            cr_val = parse_decimal_cell(_cell(row, credit_idx)) or Decimal("0.0000")
             if cr_val > 0 and dr_val == 0:
                 direction = "CR"
                 amount = cr_val
@@ -204,10 +205,10 @@ def parse_statement_file(
             else:
                 raise ValueError(f"Row {offset}: both Debit and Credit contain positive values.")
         elif amount_idx is not None:
-            amt_raw = parse_decimal_cell(_cell(amount_idx))
+            amt_raw = parse_decimal_cell(_cell(row, amount_idx))
             if amt_raw is None or amt_raw == 0:
                 continue
-            ind = str(_cell(drcr_idx) or "").strip().upper()
+            ind = str(_cell(row, drcr_idx) or "").strip().upper()
             if ind in ("CR", "C", "CREDIT", "DEPOSIT"):
                 direction = "CR"
                 amount = abs(amt_raw)
@@ -223,7 +224,7 @@ def parse_statement_file(
         else:
             raise ValueError("Mapping must define Debit/Credit columns or Amount/DrCr columns.")
 
-        bal_after = parse_decimal_cell(_cell(bal_idx)) if bal_idx is not None else None
+        bal_after = parse_decimal_cell(_cell(row, bal_idx)) if bal_idx is not None else None
         key_tuple = (txn_date, direction, _q4(amount), (ref or desc).strip().upper())
         occ = seen_counts[key_tuple]
         seen_counts[key_tuple] += 1

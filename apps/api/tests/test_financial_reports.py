@@ -1,8 +1,10 @@
 """Automated reconciliation tests verifying accounting identities across all financial reports."""
 
 from decimal import Decimal
+from io import BytesIO
 
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 
 
 def _post_voucher(
@@ -14,6 +16,7 @@ def _post_voucher(
     voucher_date: str,
     lines: list[dict],
     branch_id: str | None = None,
+    financial_year_id: str | None = None,
     narration: str = "Test entry",
 ) -> dict:
     draft = client.post(
@@ -21,6 +24,7 @@ def _post_voucher(
         headers={"X-CSRF-Token": csrf},
         json={
             "branch_id": branch_id,
+            "financial_year_id": financial_year_id,
             "voucher_type": voucher_type,
             "voucher_date": voucher_date,
             "narration": narration,
@@ -344,6 +348,7 @@ def test_full_financial_reporting_reconciliation_and_identities(client: TestClie
         csrf=csrf,
         voucher_type="SALES",
         voucher_date="2027-04-15",
+        financial_year_id=fy2["id"],
         lines=[
             {"ledger_id": ledgers["BANK01"]["id"], "debit_amount": "12000.00", "credit_amount": "0"},
             {"ledger_id": ledgers["SALES01"]["id"], "debit_amount": "0", "credit_amount": "12000.00"},
@@ -360,11 +365,80 @@ def test_full_financial_reporting_reconciliation_and_identities(client: TestClie
     assert xlsx_resp.status_code == 200
     assert xlsx_resp.content[:2] == b"PK"
 
+    comparison = client.get(
+        f"/api/v1/companies/{cid}/reports/profit-and-loss/export",
+        params={"financial_year_id": fy2["id"], "comparative_fy_id": fy1["id"]},
+    )
+    assert comparison.status_code == 200, comparison.text
+    with BytesIO(comparison.content) as contents:
+        workbook = load_workbook(contents)
+        assert workbook.active is not None
+        assert workbook.active["E4"].value == "Comparative"
+        assert [cell.value for cell in workbook.active[workbook.active.max_row]][-2:] == [12000, 27000]
+        workbook.close()
+
     pdf_resp = client.get(f"/api/v1/companies/{cid}/reports/trial-balance/export?format=pdf")
     assert pdf_resp.status_code == 200
     assert pdf_resp.content[:4] == b"%PDF"
 
-    # 13. Cross-tenant isolation on all report endpoints
+    # Review and export the full year, then verify the guarded and retriable close.
+    year_report = f"/api/v1/companies/{cid}/reports/year-end"
+    year_params = {"financial_year_id": fy2["id"]}
+    headers = {"X-CSRF-Token": csrf}
+    review = client.get(year_report, params=year_params)
+    assert review.status_code == 200, review.text
+    assert review.json()["is_ready"] is True
+    assert review.json()["imported_bank_lines"] == 0
+
+    pack = client.get(f"{year_report}/export", params=year_params)
+    assert pack.status_code == 200, pack.text
+    with BytesIO(pack.content) as contents:
+        workbook = load_workbook(contents)
+        assert workbook.sheetnames == ["Year-end review", "Balance Sheet", "Profit and Loss",
+                                      "Trial Balance", "Cash Flow"]
+        workbook.close()
+
+    assert client.post(f"{year_report}/close", headers=headers, params=year_params).status_code == 409
+    pending = client.post(
+        f"/api/v1/companies/{cid}/vouchers",
+        headers=headers,
+        json={
+            "financial_year_id": fy2["id"],
+            "voucher_type": "JOURNAL",
+            "voucher_date": "2027-04-16",
+            "lines": [
+                {"ledger_id": ledgers["BANK01"]["id"], "debit_amount": "10"},
+                {"ledger_id": ledgers["SALES01"]["id"], "credit_amount": "10"},
+            ],
+        },
+    )
+    assert pending.status_code == 201, pending.text
+    locked = client.post(
+        f"/api/v1/companies/{cid}/financial-years/{fy2['id']}/status",
+        headers=headers,
+        json={"status": "LOCKED"},
+    )
+    assert locked.status_code == 200, locked.text
+    assert client.get(year_report, params=year_params).json()["unposted_vouchers"] == 1
+    assert client.post(f"{year_report}/close", headers=headers, params=year_params).status_code == 409
+    reopened = client.post(
+        f"/api/v1/companies/{cid}/financial-years/{fy2['id']}/reopen",
+        headers=headers,
+        json={"reason": "Post the remaining journal before year-end"},
+    )
+    assert reopened.status_code == 200, reopened.text
+    posted = client.post(f"/api/v1/companies/{cid}/vouchers/{pending.json()['id']}/post", headers=headers)
+    assert posted.status_code == 200, posted.text
+    assert client.post(
+        f"/api/v1/companies/{cid}/financial-years/{fy2['id']}/status", headers=headers,
+        json={"status": "LOCKED"},
+    ).status_code == 200
+    for _ in range(2):
+        closed = client.post(f"{year_report}/close", headers=headers, params=year_params)
+        assert closed.status_code == 200, closed.text
+        assert closed.json()["status"] == "CLOSED"
+
+    # Cross-tenant isolation on all report endpoints
     client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": csrf})
     client.post(
         "/api/v1/auth/register",
@@ -378,3 +452,4 @@ def test_full_financial_reporting_reconciliation_and_identities(client: TestClie
     assert client.get(f"/api/v1/companies/{cid}/reports/balance-sheet").status_code == 404
     assert client.get(f"/api/v1/companies/{cid}/reports/cash-flow").status_code == 404
     assert client.get(f"/api/v1/companies/{cid}/reports/mappings").status_code == 404
+    assert client.get(year_report, params=year_params).status_code == 404

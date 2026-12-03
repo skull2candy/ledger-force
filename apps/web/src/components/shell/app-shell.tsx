@@ -89,7 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [router, shortcuts, shortcutsOpen, toggleTheme]);
 
-  if (loading || !context) {
+  if (!context) {
     return (
       <div
         role="status"

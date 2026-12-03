@@ -1,25 +1,24 @@
 """Double-entry General Ledger & Voucher Engine business logic."""
 
-from dataclasses import dataclass
-from datetime import date
-from decimal import Decimal, ROUND_HALF_UP
 import hashlib
 import math
 import re
 import uuid
+from dataclasses import dataclass
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
 
 from fastapi import status
 from sqlalchemy import asc, desc, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.audit import record_audit_event
 from app.core.context import TenantContext
 from app.core.database import utcnow
 from app.core.exceptions import AppError
-from app.modules.audit.models import AuditLog
 from app.modules.companies.models import Branch, Company, FinancialYear
-from app.modules.tenants.models import OrganizationSettings
+from app.modules.companies.service import lock_financial_year
 from app.modules.ledger.models import (
     JournalEntry,
     LedgerIdempotencyRecord,
@@ -35,7 +34,8 @@ from app.modules.ledger.schemas import (
     VoucherLineInput,
     VoucherUpdateRequest,
 )
-from app.modules.masters.models import AccountGroup, CostCentre, Ledger, LedgerOpeningBalance
+from app.modules.masters.models import CostCentre, Ledger, LedgerOpeningBalance
+from app.modules.tenants.models import OrganizationSettings
 
 VOUCHER_PREFIXES: dict[str, str] = {
     "JOURNAL": "JV",
@@ -321,7 +321,7 @@ def _prepare_and_validate_lines(
 
     total_debit = Decimal("0.0000")
     total_credit = Decimal("0.0000")
-    prepared_rows: list[list[object]] = []
+    prepared_rows: list[tuple[VoucherLineInput, Ledger, Decimal, Decimal]] = []
 
     for line, ledger in resolved:
         dr = _q4(line.debit_amount)
@@ -336,7 +336,7 @@ def _prepare_and_validate_lines(
         base_cr = _q4(cr * exchange_rate) if cr > Decimal("0") else Decimal("0.0000")
         total_debit += dr
         total_credit += cr
-        prepared_rows.append([line, ledger, base_dr, base_cr])
+        prepared_rows.append((line, ledger, base_dr, base_cr))
 
     is_balanced = total_debit == total_credit and total_debit > Decimal("0")
     if require_balanced:
@@ -357,11 +357,12 @@ def _prepare_and_validate_lines(
     # Reconcile sub-unit FX rounding difference deterministically when tx currency is balanced
     if is_balanced and base_total_debit != base_total_credit:
         diff = base_total_debit - base_total_credit
-        credit_candidates = [r for r in prepared_rows if r[3] > Decimal("0")]  # type: ignore[operator]
-        if credit_candidates and abs(diff) <= Decimal("0.0500"):
-            largest_cr = max(credit_candidates, key=lambda r: r[3])  # type: ignore[arg-type, return-value]
-            if largest_cr[3] + diff > Decimal("0"):  # type: ignore[operator]
-                largest_cr[3] = largest_cr[3] + diff  # type: ignore[operator]
+        credit_indices = [idx for idx, r in enumerate(prepared_rows) if r[3] > Decimal("0")]
+        if credit_indices and abs(diff) <= Decimal("0.0500"):
+            max_idx = max(credit_indices, key=lambda idx: prepared_rows[idx][3])
+            row_line, row_ledger, row_dr, row_cr = prepared_rows[max_idx]
+            if row_cr + diff > Decimal("0"):
+                prepared_rows[max_idx] = (row_line, row_ledger, row_dr, row_cr + diff)
                 base_total_credit = sum((r[3] for r in prepared_rows), Decimal("0.0000"))
 
     if require_balanced and base_total_debit != base_total_credit:
@@ -374,12 +375,8 @@ def _prepare_and_validate_lines(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
         )
 
-    final_lines = [
-        (r[0], r[1], r[2], r[3])  # type: ignore[misc]
-        for r in prepared_rows
-    ]
     return PreparedVoucherLines(
-        lines=final_lines,
+        lines=prepared_rows,
         total_debit=total_debit,
         total_credit=total_credit,
         base_total_debit=base_total_debit,
@@ -767,8 +764,9 @@ def _validate_existing_voucher(
     ctx: TenantContext,
     company: Company,
     voucher: Voucher,
+    financial_year: FinancialYear | None = None,
 ) -> PreparedVoucherLines:
-    fy = db.get(FinancialYear, voucher.financial_year_id)
+    fy = financial_year or db.get(FinancialYear, voucher.financial_year_id)
     assert fy is not None
     _validate_dates_and_period(
         company=company,
@@ -958,7 +956,7 @@ def post_voucher(
     try:
         stmt = (
             select(Voucher)
-            .options(joinedload(Voucher.lines))
+            .options(selectinload(Voucher.lines))
             .where(
                 Voucher.id == voucher_id,
                 Voucher.organization_id == ctx.organization.id,
@@ -966,7 +964,7 @@ def post_voucher(
             )
         )
         if db.bind is not None and db.bind.dialect.name == "postgresql":
-            stmt = stmt.with_for_update()
+            stmt = stmt.with_for_update().execution_options(populate_existing=True)
 
         voucher = db.scalar(stmt)
         if voucher is None:
@@ -982,7 +980,12 @@ def post_voucher(
                 status_code=status.HTTP_409_CONFLICT,
             )
 
-        prepared = _validate_existing_voucher(db, ctx=ctx, company=company, voucher=voucher)
+        fy = lock_financial_year(
+            db, company=company, financial_year_id=voucher.financial_year_id
+        )
+        prepared = _validate_existing_voucher(
+            db, ctx=ctx, company=company, voucher=voucher, financial_year=fy
+        )
 
         apply_maker_checker = auto_commit if enforce_maker_checker is None else enforce_maker_checker
         if apply_maker_checker:
@@ -1008,9 +1011,6 @@ def post_voucher(
                         message="Maker-checker policy requires an approver distinct from the voucher creator.",
                         status_code=status.HTTP_403_FORBIDDEN,
                     )
-
-        fy = db.get(FinancialYear, voucher.financial_year_id)
-        assert fy is not None
 
         voucher_number = _allocate_voucher_number(
             db,
@@ -1194,6 +1194,7 @@ def reverse_voucher(
             session_fy_id=None,
             posting_date=rev_date,
         )
+        fy = lock_financial_year(db, company=company, financial_year_id=fy.id)
         _validate_dates_and_period(
             company=company,
             fy=fy,

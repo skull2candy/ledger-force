@@ -1,10 +1,11 @@
 """Indian GST Sales, Purchase, Versioned Tax Rule Engine, GL Posting, Returns, and Reconciliation."""
 
-from collections import defaultdict
-from datetime import date
-from decimal import Decimal, ROUND_HALF_UP
 import json
 import uuid
+from collections import defaultdict
+from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
 
 from fastapi import status
 from sqlalchemy import asc, desc, func, select
@@ -29,11 +30,11 @@ from app.modules.gst.models import (
 from app.modules.gst.schemas import (
     GstInvoiceCreateRequest,
     GstPartyCreateRequest,
+    Gstr1SummaryResponse,
+    Gstr3bSummaryResponse,
     GstReconciliationInputRow,
     GstSettingsUpsertRequest,
     GstTaxRuleCreateRequest,
-    Gstr1SummaryResponse,
-    Gstr3bSummaryResponse,
     HsnSacCreateRequest,
 )
 from app.modules.ledger.models import JournalEntry
@@ -942,7 +943,7 @@ def post_gst_invoice(
                         )
                     )
             if not invoice.is_reverse_charge:
-                for tax_amt, lid, label in (
+                for tax_amt, lid_opt, label in (
                     (invoice.cgst_total, settings.output_cgst_ledger_id, "Output CGST Ledger"),
                     (invoice.sgst_total, settings.output_sgst_ledger_id, "Output SGST Ledger"),
                     (invoice.igst_total, settings.output_igst_ledger_id, "Output IGST Ledger"),
@@ -951,7 +952,7 @@ def post_gst_invoice(
                     if tax_amt > Decimal("0"):
                         gl_lines.append(
                             VoucherLineInput(
-                                ledger_id=_require_ledger_id(lid, label),
+                                ledger_id=_require_ledger_id(lid_opt, label),
                                 debit_amount=tax_amt if is_credit_note else Decimal("0"),
                                 credit_amount=Decimal("0") if is_credit_note else tax_amt,
                             )
@@ -993,7 +994,7 @@ def post_gst_invoice(
                     )
 
             if itc_eligible and tax_sum > Decimal("0"):
-                for tax_amt, lid, label in (
+                for tax_amt, lid_opt, label in (
                     (invoice.cgst_total, settings.input_cgst_ledger_id, "Input CGST Ledger"),
                     (invoice.sgst_total, settings.input_sgst_ledger_id, "Input SGST Ledger"),
                     (invoice.igst_total, settings.input_igst_ledger_id, "Input IGST Ledger"),
@@ -1002,14 +1003,14 @@ def post_gst_invoice(
                     if tax_amt > Decimal("0"):
                         gl_lines.append(
                             VoucherLineInput(
-                                ledger_id=_require_ledger_id(lid, label),
+                                ledger_id=_require_ledger_id(lid_opt, label),
                                 debit_amount=Decimal("0") if is_debit_note else tax_amt,
                                 credit_amount=tax_amt if is_debit_note else Decimal("0"),
                             )
                         )
 
             if invoice.is_reverse_charge and tax_sum > Decimal("0"):
-                for tax_amt, lid, label in (
+                for tax_amt, lid_opt, label in (
                     (invoice.cgst_total, settings.rcm_cgst_payable_ledger_id, "RCM CGST Payable Ledger"),
                     (invoice.sgst_total, settings.rcm_sgst_payable_ledger_id, "RCM SGST Payable Ledger"),
                     (invoice.igst_total, settings.rcm_igst_payable_ledger_id, "RCM IGST Payable Ledger"),
@@ -1018,7 +1019,7 @@ def post_gst_invoice(
                     if tax_amt > Decimal("0"):
                         gl_lines.append(
                             VoucherLineInput(
-                                ledger_id=_require_ledger_id(lid, label),
+                                ledger_id=_require_ledger_id(lid_opt, label),
                                 debit_amount=tax_amt if is_debit_note else Decimal("0"),
                                 credit_amount=Decimal("0") if is_debit_note else tax_amt,
                             )
@@ -1144,11 +1145,11 @@ def get_gstr1_summary(
         .all()
     )
 
-    b2b: list[dict] = []
-    b2cl: list[dict] = []
-    b2cs: list[dict] = []
-    cdnr: list[dict] = []
-    hsn_agg: dict[tuple[str, str], dict] = {}
+    b2b: list[dict[str, Any]] = []
+    b2cl: list[dict[str, Any]] = []
+    b2cs: list[dict[str, Any]] = []
+    cdnr: list[dict[str, Any]] = []
+    hsn_agg: dict[tuple[str, str], dict[str, Any]] = {}
 
     tot_taxable = Decimal("0.0000")
     tot_tax = Decimal("0.0000")
@@ -1289,11 +1290,11 @@ def get_gstr3b_summary(
         .all()
     )
 
-    out_taxable = defaultdict(lambda: Decimal("0.0000"))
-    in_rcm = defaultdict(lambda: Decimal("0.0000"))
+    out_taxable: dict[str, Decimal] = defaultdict(lambda: Decimal("0.0000"))
+    in_rcm: dict[str, Decimal] = defaultdict(lambda: Decimal("0.0000"))
     exempt_nil = Decimal("0.0000")
-    itc_elig = defaultdict(lambda: Decimal("0.0000"))
-    itc_inelig = defaultdict(lambda: Decimal("0.0000"))
+    itc_elig: dict[str, Decimal] = defaultdict(lambda: Decimal("0.0000"))
+    itc_inelig: dict[str, Decimal] = defaultdict(lambda: Decimal("0.0000"))
 
     for doc in docs:
         if doc.document_type in ("SALES_INVOICE", "CREDIT_NOTE"):

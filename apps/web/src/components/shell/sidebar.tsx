@@ -174,7 +174,7 @@ const NAV_SECTIONS: NavSection[] = [
     label: "Reports & Analytics",
     icon: FileBarChart2,
     items: [
-      { href: "/reports/statements", label: "Balance Sheet & P&L", icon: Scale },
+      { href: "/reports/statements", label: "Financial Statements", icon: Scale },
       { href: "/reports/analysis", label: "Cash Flow & Ageing", icon: FileBarChart2 },
       { href: "/costing/overview", label: "Budgets & Allocations", shortcut: "Alt+O", icon: Layers },
       { href: "/costing/analysis", label: "Profitability & Variance", icon: PieChart },

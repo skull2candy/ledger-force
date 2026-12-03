@@ -1,4 +1,5 @@
 import type {
+  YearEndReviewResponse,
   AccountClassification,
   AccountGroup,
   AgeingReportResponse,
@@ -842,6 +843,16 @@ export const apiClient = {
     const suffix = query.toString() ? `?${query.toString()}` : "";
     return apiRequest(`/companies/${companyId}/reports/trial-balance${suffix}`);
   },
+
+  getYearEndReview: (companyId: string, fyId: string): Promise<YearEndReviewResponse> =>
+    apiRequest(`/companies/${companyId}/reports/year-end?${new URLSearchParams({
+      financial_year_id: fyId,
+    })}`),
+
+  closeYearEnd: (companyId: string, fyId: string): Promise<YearEndReviewResponse> =>
+    apiRequest(`/companies/${companyId}/reports/year-end/close?${new URLSearchParams({
+      financial_year_id: fyId,
+    })}`, { method: "POST" }),
 
   listBranches: (companyId: string): Promise<BranchSummary[]> =>
     apiRequest(`/companies/${companyId}/branches`),

@@ -1,10 +1,10 @@
 """Pytest fixtures for LedgerForge ERP API unit and integration tests."""
 
-from collections.abc import Generator
 import os
+from collections.abc import Generator
 
-from fastapi.testclient import TestClient
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool

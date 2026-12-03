@@ -6,11 +6,11 @@ import pytest
 from app.core.config import Settings
 from app.core.rbac import CompanyRole, OrgRole, resolve_effective_permissions
 from app.core.security import (
+    generate_totp_secret,
     hash_password,
     hash_token,
     verify_password,
     verify_totp_code,
-    generate_totp_secret,
 )
 
 

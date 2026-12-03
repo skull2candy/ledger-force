@@ -477,6 +477,21 @@ export interface TrialBalanceResponse {
   is_balanced: boolean;
 }
 
+export interface YearEndReviewResponse {
+  financial_year_id: string;
+  label: string;
+  status: FinancialYearStatus;
+  start_date: string;
+  end_date: string;
+  trial_balance_balanced: boolean;
+  balance_sheet_reconciled: boolean;
+  cash_flow_reconciled: boolean;
+  unposted_vouchers: number;
+  imported_bank_lines: number;
+  unreconciled_bank_lines: number;
+  is_ready: boolean;
+}
+
 export interface BranchSummary {
   id: string;
   organization_id: string;

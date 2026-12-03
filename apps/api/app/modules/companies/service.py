@@ -10,7 +10,7 @@ from app.core.audit import record_audit_event
 from app.core.context import TenantContext, resolve_user_company_role
 from app.core.database import utcnow
 from app.core.exceptions import AppError
-from app.core.rbac import CompanyRole, OrgRole
+from app.core.rbac import CompanyRole, OrgRole, resolve_effective_permissions
 from app.modules.companies.models import Company, CompanyMembership, FinancialYear
 from app.modules.companies.schemas import (
     CompanyCreateRequest,
@@ -29,6 +29,7 @@ def get_authorized_company(
     *,
     ctx: TenantContext,
     company_id: uuid.UUID,
+    permission: str | None = None,
 ) -> tuple[Company, CompanyRole]:
     """Fetch a company strictly inside the active organization and verify user access."""
     company = db.scalar(
@@ -58,7 +59,38 @@ def get_authorized_company(
             message="You do not have access to this company.",
             status_code=status.HTTP_403_FORBIDDEN,
         )
+    if permission and permission not in resolve_effective_permissions(
+        OrgRole(ctx.org_membership.role), company_role
+    ):
+        raise AppError(
+            code="FORBIDDEN",
+            message=f"Missing required permission for this company: {permission}",
+            status_code=status.HTTP_403_FORBIDDEN,
+        )
     return company, company_role
+
+
+def lock_financial_year(
+    db: Session, *, company: Company, financial_year_id: uuid.UUID
+) -> FinancialYear:
+    """Read the current period state while holding its row lock through the transaction."""
+    fy = db.scalar(
+        select(FinancialYear)
+        .where(
+            FinancialYear.id == financial_year_id,
+            FinancialYear.organization_id == company.organization_id,
+            FinancialYear.company_id == company.id,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if fy is None:
+        raise AppError(
+            code="FINANCIAL_YEAR_NOT_FOUND",
+            message="Financial year not found for this company.",
+            status_code=status.HTTP_404_NOT_FOUND,
+        )
+    return fy
 
 
 def create_company(
@@ -407,19 +439,7 @@ def transition_financial_year_status(
     ip_address: str | None,
 ) -> FinancialYear:
     """Apply controlled status transition (OPEN <-> LOCKED -> CLOSED / audited reopen)."""
-    fy = db.scalar(
-        select(FinancialYear).where(
-            FinancialYear.id == fy_id,
-            FinancialYear.organization_id == ctx.organization.id,
-            FinancialYear.company_id == company.id,
-        )
-    )
-    if fy is None:
-        raise AppError(
-            code="FINANCIAL_YEAR_NOT_FOUND",
-            message="Financial year not found for this company.",
-            status_code=status.HTTP_404_NOT_FOUND,
-        )
+    fy = lock_financial_year(db, company=company, financial_year_id=fy_id)
 
     is_reopen = (fy.status == "CLOSED" and new_status != "CLOSED") or (
         fy.status == "LOCKED" and new_status == "OPEN"

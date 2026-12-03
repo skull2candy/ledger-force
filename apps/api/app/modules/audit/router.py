@@ -1,8 +1,8 @@
 """Read-only tenant-scoped audit trail API."""
 
+import uuid
 from datetime import datetime
 from typing import Any
-import uuid
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel

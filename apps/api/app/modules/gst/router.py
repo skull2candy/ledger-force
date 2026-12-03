@@ -1,9 +1,9 @@
 """FastAPI endpoints for Indian GST Masters, Tax Rules, Invoices, Returns, Reconciliation, and Gateways."""
 
-from datetime import date
-from decimal import Decimal
 import json
 import uuid
+from datetime import date
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy import asc, desc, select
@@ -31,14 +31,14 @@ from app.modules.gst.schemas import (
     GstInvoiceResponse,
     GstPartyCreateRequest,
     GstPartyResponse,
+    Gstr1SummaryResponse,
+    Gstr3bSummaryResponse,
     GstReconciliationRowResponse,
     GstReconciliationRunRequest,
     GstSettingsResponse,
     GstSettingsUpsertRequest,
     GstTaxRuleCreateRequest,
     GstTaxRuleResponse,
-    Gstr1SummaryResponse,
-    Gstr3bSummaryResponse,
     HsnSacCreateRequest,
     HsnSacResponse,
 )
@@ -525,7 +525,7 @@ def preview_einvoice_irn_endpoint(
     invoice_id: uuid.UUID,
     ctx: TenantContext = Depends(require_permission("voucher:read")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> dict[str, object]:
     """Build NIC E-Invoice v1.1 payload and return gateway readiness status (requires IRP credentials)."""
     company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id)
     inv = _load_invoice(db, organization_id=ctx.organization.id, company_id=company.id, invoice_id=invoice_id)
@@ -544,7 +544,7 @@ def preview_eway_bill_endpoint(
     distance_km: int | None = Query(default=None),
     ctx: TenantContext = Depends(require_permission("voucher:read")),
     db: Session = Depends(get_db),
-) -> dict:
+) -> dict[str, object]:
     """Build NIC E-Way Bill payload and return gateway readiness status (requires EWB credentials)."""
     company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id)
     inv = _load_invoice(db, organization_id=ctx.organization.id, company_id=company.id, invoice_id=invoice_id)
@@ -567,7 +567,7 @@ def gstr1_endpoint(
     company_id: uuid.UUID,
     from_date: date = Query(...),
     to_date: date = Query(...),
-    b2cl_threshold: Decimal = Query(default=Decimal("250000"), ge=Decimal("0")),
+    b2cl_threshold: Decimal = Query(default=Decimal("250000"), ge=0),
     ctx: TenantContext = Depends(require_permission("ledger:read")),
     db: Session = Depends(get_db),
 ) -> Gstr1SummaryResponse:

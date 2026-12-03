@@ -56,10 +56,11 @@ export function Topbar({
         <button
           type="button"
           onClick={onOpenCompanySwitcher}
-          aria-label="Active company"
+          aria-haspopup="dialog"
           className="flex min-w-0 items-center gap-2 rounded-lg border border-[var(--lf-border)] bg-[var(--lf-surface)] px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-[var(--lf-surface-muted)]"
         >
-          <Building2 className="h-3.5 w-3.5 shrink-0 text-[var(--lf-accent)]" />
+          <Building2 aria-hidden className="h-3.5 w-3.5 shrink-0 text-[var(--lf-accent)]" />
+          {context?.active_company && <span className="sr-only">Active company</span>}
           <span className="max-w-[140px] truncate font-semibold text-[var(--lf-ink)] sm:max-w-[210px]">
             {context?.active_company?.name ?? "Select Company"}
           </span>

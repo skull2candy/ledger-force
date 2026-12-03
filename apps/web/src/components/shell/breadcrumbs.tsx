@@ -20,7 +20,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   new: "New Entry",
   reports: "Financial Reports",
   "trial-balance": "Trial Balance",
-  statements: "Balance Sheet & P&L",
+  statements: "Financial Statements",
   books: "Books & Registers",
   analysis: "Analysis",
   mappings: "Report Mappings",

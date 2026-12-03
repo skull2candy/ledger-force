@@ -1,9 +1,9 @@
 """Pydantic schemas for organizations and memberships."""
 
+import uuid
 from datetime import datetime
 from decimal import Decimal
 from typing import Any, Literal
-import uuid
 
 from pydantic import BaseModel, EmailStr, Field
 

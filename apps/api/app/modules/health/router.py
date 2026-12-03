@@ -1,7 +1,7 @@
 """Health, liveness, and readiness endpoints."""
 
-from datetime import datetime, timezone
 import time
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, Response, status
 from redis import Redis
@@ -26,7 +26,7 @@ def health_metrics(settings: Settings = Depends(get_settings)) -> dict[str, obje
         "version": settings.app_version,
         "environment": settings.environment,
         "uptime_seconds": round(time.monotonic() - _STARTED_AT_MONOTONIC, 2),
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "timestamp_utc": datetime.now(UTC).isoformat(),
     }
 
 
@@ -80,7 +80,7 @@ def health_check(
         "service": settings.app_name,
         "version": settings.app_version,
         "environment": settings.environment,
-        "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+        "timestamp_utc": datetime.now(UTC).isoformat(),
         "dependencies": {
             "postgres": pg_status,
             "redis": redis_status,

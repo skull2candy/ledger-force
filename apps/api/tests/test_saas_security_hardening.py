@@ -1,10 +1,10 @@
 """Integration and security tests for SaaS hardening: invites, lockouts, MFA, maker-checker, FY reopen, hash chain, quotas, retention, and isolation."""
 
-from datetime import timedelta
 import uuid
+from datetime import timedelta
 
-from fastapi.testclient import TestClient
 import pyotp
+from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
