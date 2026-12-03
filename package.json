@@ -1,0 +1,23 @@
+{
+  "name": "ledgerforge-erp",
+  "private": true,
+  "version": "0.1.0",
+  "description": "LedgerForge ERP — Multi-tenant cloud accounting and ERP SaaS",
+  "workspaces": [
+    "apps/web",
+    "packages/shared"
+  ],
+  "scripts": {
+    "dev:web": "npm --workspace=@ledgerforge/web run dev",
+    "build:web": "npm --workspace=@ledgerforge/web run build",
+    "lint:web": "npm --workspace=@ledgerforge/web run lint",
+    "typecheck:web": "npm --workspace=@ledgerforge/web run typecheck",
+    "test:shared": "npm --workspace=@ledgerforge/shared run test",
+    "test:web": "npm --workspace=@ledgerforge/web run test",
+    "test:e2e": "playwright test -c tests/playwright.config.ts"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2"
+  }
+}

@@ -1,0 +1,134 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --lf-bg: #f6f8fb;
+  --lf-bg-elevated: #ffffff;
+  --lf-surface: #ffffff;
+  --lf-surface-muted: #f1f5f9;
+  --lf-surface-hover: #f8fafc;
+  --lf-border: #e2e8f0;
+  --lf-border-strong: #cbd5e1;
+  --lf-ink: #0f172a;
+  --lf-ink-muted: #475569;
+  --lf-ink-subtle: #64748b;
+
+  /* Refined enterprise navy/blue + teal palette */
+  --lf-accent: #1e3a8a;
+  --lf-accent-hover: #172554;
+  --lf-accent-soft: #eff6ff;
+  --lf-accent-ink: #ffffff;
+  --lf-teal: #0f766e;
+  --lf-teal-soft: #f0fdfa;
+
+  --lf-positive: #15803d;
+  --lf-positive-soft: #f0fdf4;
+  --lf-info: #0369a1;
+  --lf-info-soft: #f0f9ff;
+  --lf-danger: #b91c1c;
+  --lf-danger-soft: #fef2f2;
+  --lf-warning: #b45309;
+  --lf-warning-soft: #fffbeb;
+
+  /* Semantic financial chart tokens */
+  --lf-chart-1: #1e3a8a;
+  --lf-chart-2: #0f766e;
+  --lf-chart-3: #2563eb;
+  --lf-chart-4: #d97706;
+  --lf-chart-5: #dc2626;
+  --lf-chart-6: #6366f1;
+  --lf-chart-grid: #e2e8f0;
+}
+
+.dark {
+  --lf-bg: #070b14;
+  --lf-bg-elevated: #0f172a;
+  --lf-surface: #0f172a;
+  --lf-surface-muted: #162033;
+  --lf-surface-hover: #1a263d;
+  --lf-border: #1e293b;
+  --lf-border-strong: #334155;
+  --lf-ink: #f8fafc;
+  --lf-ink-muted: #cbd5e1;
+  --lf-ink-subtle: #94a3b8;
+
+  --lf-accent: #3b82f6;
+  --lf-accent-hover: #60a5fa;
+  --lf-accent-soft: rgba(59, 130, 246, 0.16);
+  --lf-accent-ink: #071124;
+  --lf-teal: #2dd4bf;
+  --lf-teal-soft: rgba(45, 212, 191, 0.14);
+
+  --lf-positive: #4ade80;
+  --lf-positive-soft: rgba(74, 222, 128, 0.14);
+  --lf-info: #38bdf8;
+  --lf-info-soft: rgba(56, 189, 248, 0.14);
+  --lf-danger: #fb7185;
+  --lf-danger-soft: rgba(251, 113, 133, 0.14);
+  --lf-warning: #fbbf24;
+  --lf-warning-soft: rgba(251, 191, 36, 0.14);
+
+  --lf-chart-1: #60a5fa;
+  --lf-chart-2: #2dd4bf;
+  --lf-chart-3: #818cf8;
+  --lf-chart-4: #fbbf24;
+  --lf-chart-5: #fb7185;
+  --lf-chart-6: #38bdf8;
+  --lf-chart-grid: #1e293b;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--lf-bg);
+    color: var(--lf-ink);
+    font-family:
+      var(--font-sans, "Inter"), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  .font-mono-tabular {
+    font-family:
+      var(--font-mono, "JetBrains Mono"), "Cascadia Code", ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--lf-accent);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  main {
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+}

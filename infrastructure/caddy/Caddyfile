@@ -1,0 +1,30 @@
+# LedgerForge ERP — Production HTTPS Reverse Proxy (Caddy 2)
+# Automatically issues & renews Let's Encrypt TLS certificates for {$ERP_DOMAIN}.
+# HTTP (:80) redirects cleanly to HTTPS (:443).
+
+{$ERP_DOMAIN:localhost} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	@api path /api/*
+	handle @api {
+		reverse_proxy api:8000 {
+			header_up X-Forwarded-Proto https
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	handle {
+		reverse_proxy web:3000 {
+			header_up X-Forwarded-Proto https
+			header_up X-Real-IP {remote_host}
+		}
+	}
+}
