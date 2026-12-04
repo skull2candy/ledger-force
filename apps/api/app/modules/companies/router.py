@@ -153,7 +153,7 @@ def switch_context(
     request: Request,
     ctx: TenantContext = Depends(get_tenant_context),
     db: Session = Depends(get_db),
-) -> dict:
+) -> dict[str, object]:
     """Switch active organization, company, or financial year on the session."""
     switch_session_context(
         db,

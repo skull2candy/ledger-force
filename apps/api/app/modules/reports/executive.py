@@ -820,18 +820,18 @@ def _build_party_concentration(
             for pid, amt in positive[:6]
         ]
 
-    # Fallback: real Debtor/Creditor closing balances from ageing rows
-    rows = [r for r in fallback_ageing if Decimal(r.closing_balance) > Decimal("0")]
-    rows.sort(key=lambda r: Decimal(r.closing_balance), reverse=True)
-    grand = sum((Decimal(r.closing_balance) for r in rows), Decimal("0"))
+    # Fallback: real Debtor/Creditor outstanding balances from ageing rows
+    rows = [r for r in fallback_ageing if Decimal(r.outstanding_amount) > Decimal("0")]
+    rows.sort(key=lambda r: Decimal(r.outstanding_amount), reverse=True)
+    grand = sum((Decimal(r.outstanding_amount) for r in rows), Decimal("0"))
     return [
         ExecutiveBreakdownItemResponse(
             id=str(r.ledger_id),
             code=r.ledger_code,
             name=r.ledger_name,
-            amount=str(_q2(Decimal(r.closing_balance))),
+            amount=str(_q2(Decimal(r.outstanding_amount))),
             share_pct=(
-                str(_q2((Decimal(r.closing_balance) / grand) * Decimal("100")))
+                str(_q2((Decimal(r.outstanding_amount) / grand) * Decimal("100")))
                 if grand > 0
                 else "0.00"
             ),

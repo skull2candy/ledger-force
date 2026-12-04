@@ -268,14 +268,14 @@ def list_ledgers_endpoint(
     )
 
 
-@router.get("/companies/{company_id}/ledgers/export")
+@router.get("/companies/{company_id}/ledgers/export", response_model=None)
 def export_ledgers_endpoint(
     company_id: uuid.UUID,
     format: str = Query(default="csv", pattern="^(csv|json)$"),
     financial_year_id: uuid.UUID | None = Query(default=None),
     ctx: TenantContext = Depends(require_permission("ledger:read")),
     db: Session = Depends(get_db),
-):
+) -> Response | list[LedgerResponse]:
     """Export company ledgers and opening balances as CSV or JSON."""
     company, _ = get_authorized_company(db, ctx=ctx, company_id=company_id)
     if format == "json":

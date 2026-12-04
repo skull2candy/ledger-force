@@ -1121,7 +1121,7 @@ def get_tds_return_summary(
         for a, ch in rows:
             allocs_by_txn[a.tds_transaction_id].append((a, ch))
 
-    deductee_rows: list[dict] = []
+    deductee_rows: list[dict[str, object]] = []
     exceptions: list[dict[str, str]] = []
     tot_gross = Decimal("0.0000")
     tot_ded = Decimal("0.0000")

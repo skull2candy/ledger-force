@@ -640,7 +640,10 @@ def get_profit_and_loss(
                 )
             )
 
-    def _build_sections(order: tuple[str, ...], buckets: dict[str, list[StatementLineItemResponse]]):
+    def _build_sections(
+        order: tuple[str, ...],
+        buckets: dict[str, list[StatementLineItemResponse]],
+    ) -> list[StatementSectionGroupResponse]:
         sections: list[StatementSectionGroupResponse] = []
         for sec in order:
             items = buckets.get(sec, [])
@@ -833,7 +836,10 @@ def get_balance_sheet(
         if comp_total_eq_lia is not None and comp_net_profit is not None:
             comp_total_eq_lia += comp_net_profit
 
-    def _build_sections(order: tuple[str, ...], buckets: dict[str, list[StatementLineItemResponse]]):
+    def _build_sections(
+        order: tuple[str, ...],
+        buckets: dict[str, list[StatementLineItemResponse]],
+    ) -> list[StatementSectionGroupResponse]:
         res: list[StatementSectionGroupResponse] = []
         for sec in order:
             items = buckets.get(sec, [])
@@ -1786,6 +1792,8 @@ def get_cost_centre_report(
     tot_cr = Decimal("0.0000")
 
     for cc_id, raw_dr, raw_cr, cnt in agg:
+        if cc_id is None:
+            continue
         cc = centres.get(cc_id)
         if cc is None:
             continue

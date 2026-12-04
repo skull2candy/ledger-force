@@ -1946,7 +1946,11 @@ def _build_run_response(
                 employee_id=ln.employee_id,
                 employee_code=emps[ln.employee_id].employee_code,
                 employee_name=emps[ln.employee_id].full_name,
-                department_name=depts.get(emps[ln.employee_id].department_id) if emps[ln.employee_id].department_id else None,
+                department_name=(
+                    depts.get(emps[ln.employee_id].department_id)  # type: ignore[arg-type]
+                    if emps[ln.employee_id].department_id is not None
+                    else None
+                ),
                 cost_centre_id=ln.cost_centre_id,
                 payslip_number=ln.payslip_number,
                 calendar_days=str(ln.calendar_days),

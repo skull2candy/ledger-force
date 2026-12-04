@@ -6,6 +6,7 @@ import uuid
 from collections import defaultdict
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
 
 from fastapi import status
 from sqlalchemy import asc, desc, func, select
@@ -1473,7 +1474,8 @@ def create_inventory_document(
             field_name=f"line {idx} contra_ledger_id",
         )
 
-        txn_qty = _q4(l_in.physical_counted_qty if role == "PHYSICAL_COUNT" else l_in.txn_quantity)
+        raw_qty = l_in.physical_counted_qty if role == "PHYSICAL_COUNT" else l_in.txn_quantity
+        txn_qty = _q4(raw_qty if raw_qty is not None else Decimal("0"))
         if role != "PHYSICAL_COUNT" and txn_qty <= 0:
             raise AppError(code="QUANTITY_POSITIVE", message=f"Line {idx}: quantity must be positive.", status_code=422)
 
@@ -2523,7 +2525,7 @@ def get_inventory_ageing(
         .order_by(asc(StockItem.sku), asc(Godown.code))
     ).all()
 
-    grouped: dict[tuple[uuid.UUID, uuid.UUID], dict] = {}
+    grouped: dict[tuple[uuid.UUID, uuid.UUID], dict[str, Any]] = {}
     for layer, item, uom, gd in layers:
         key = (item.id, gd.id)
         if key not in grouped:

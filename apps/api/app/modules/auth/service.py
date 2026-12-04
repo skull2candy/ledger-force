@@ -418,7 +418,7 @@ def authenticate_user(
     return user, session, raw_token
 
 
-def build_session_context_payload(db: Session, *, user: User, session: UserSession) -> dict:
+def build_session_context_payload(db: Session, *, user: User, session: UserSession) -> dict[str, object]:
     """Assemble full tenant, company, financial year, and permission context for the UI."""
     org_memberships = list(
         db.execute(
@@ -547,7 +547,7 @@ def build_session_context_payload(db: Session, *, user: User, session: UserSessi
 
     active_company_dict = None
     active_company_role: CompanyRole | None = None
-    financial_years: list[dict] = []
+    financial_years: list[dict[str, object]] = []
     active_fy_dict = None
 
     if active_company_tuple is not None:

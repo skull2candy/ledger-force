@@ -82,7 +82,7 @@ def create_organization(
     request: Request,
     auth: AuthContext = Depends(get_auth_context),
     db: Session = Depends(get_db),
-) -> dict:
+) -> dict[str, object]:
     """Create a new organization, assign owner role, and switch active context to it."""
     org = Organization(
         name=payload.name.strip(),
