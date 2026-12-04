@@ -152,6 +152,20 @@ import type {
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8000/api/v1";
 
+function getRequestBaseUrl(): string {
+  if (typeof window === "undefined") {
+    const boundApiUrl = process.env.API_URL;
+    if (boundApiUrl) {
+      return new URL("/api/v1", boundApiUrl).toString().replace(/\/$/, "");
+    }
+    if (API_BASE_URL.startsWith("http://") || API_BASE_URL.startsWith("https://")) {
+      return API_BASE_URL;
+    }
+    return "http://localhost:8000/api/v1";
+  }
+  return API_BASE_URL;
+}
+
 export class ApiClientError extends Error {
   readonly status: number;
   readonly code: string;
@@ -216,7 +230,7 @@ export async function apiRequest<T>(
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
+    response = await fetch(`${getRequestBaseUrl()}${path}`, {
       ...options,
       method,
       headers,

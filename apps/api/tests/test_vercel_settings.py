@@ -29,3 +29,15 @@ def test_hosted_redis_accepts_marketplace_url_and_explicit_override(
 
     monkeypatch.setenv("REDIS_URL", "rediss://override.example.com:6379/0")
     assert Settings(_env_file=None).redis_url == "rediss://override.example.com:6379/0"
+
+
+def test_vercel_deployment_hosts_added_to_cors_origins(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("VERCEL", "1")
+    monkeypatch.setenv("VERCEL_URL", "ledger-force-preview.vercel.app")
+    monkeypatch.setenv("VERCEL_PROJECT_PRODUCTION_URL", "ledger-force.vercel.app")
+
+    origins = Settings(_env_file=None).cors_origins
+    assert "https://ledger-force-preview.vercel.app" in origins
+    assert "https://ledger-force.vercel.app" in origins

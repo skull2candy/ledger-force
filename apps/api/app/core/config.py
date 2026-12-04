@@ -1,5 +1,6 @@
 """Application settings with strict production secret, DB, TLS, and CORS validation."""
 
+import os
 from functools import lru_cache
 from typing import Literal
 
@@ -55,8 +56,16 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins(self) -> list[str]:
-        """Return parsed list of allowed CORS origins."""
-        return [origin.strip() for origin in self.allowed_origins.split(",") if origin.strip()]
+        """Return parsed list of allowed CORS origins, including active Vercel deployment hosts."""
+        origins = [origin.strip() for origin in self.allowed_origins.split(",") if origin.strip()]
+        if os.getenv("VERCEL") == "1":
+            for env_key in ("VERCEL_URL", "VERCEL_BRANCH_URL", "VERCEL_PROJECT_PRODUCTION_URL"):
+                host = os.getenv(env_key, "").strip()
+                if host:
+                    origin = host if host.startswith(("http://", "https://")) else f"https://{host}"
+                    if origin not in origins:
+                        origins.append(origin)
+        return origins
 
     @field_validator("database_url")
     @classmethod
