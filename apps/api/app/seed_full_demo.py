@@ -11,12 +11,14 @@ Usage (from ``apps/api``):
 
 from __future__ import annotations
 
+import argparse
 import logging
 import os
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
+import httpx
 from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 
@@ -76,8 +78,18 @@ def _must(
 class FullDemoSeeder:
     """Orchestrates end-to-end two-year LedgerForge demo data generation."""
 
-    def __init__(self, client: TestClient) -> None:
+    def __init__(
+        self,
+        client: TestClient | httpx.Client,
+        *,
+        email: str = DEMO_EMAIL,
+        password: str = DEMO_PASSWORD,
+        org_name: str = DEMO_ORG_NAME,
+    ) -> None:
         self.client = client
+        self.email = email
+        self.password = password
+        self.org_name = org_name
         self.hdr: dict[str, str] = {}
         self.cid: str = ""
         self.fy24_id: str = ""
@@ -142,10 +154,10 @@ class FullDemoSeeder:
         reg_res = self.client.post(
             "/api/v1/auth/register",
             json={
-                "email": DEMO_EMAIL,
+                "email": self.email,
                 "full_name": DEMO_FULL_NAME,
-                "password": DEMO_PASSWORD,
-                "organization_name": DEMO_ORG_NAME,
+                "password": self.password,
+                "organization_name": self.org_name,
             },
         )
         reg = _must(reg_res, 201, "register demo user")
@@ -2067,19 +2079,51 @@ def _reset_demo_org_if_exists() -> None:
 
 def main() -> None:
     """Seed a fresh two-year LedgerForge demo database and print verified summary."""
+    parser = argparse.ArgumentParser(description="Seed LedgerForge two-year full ERP demo data.")
+    parser.add_argument(
+        "--base-url",
+        default=None,
+        help="Optional remote base URL (e.g. https://your-app.vercel.app) instead of local DB.",
+    )
+    parser.add_argument("--email", default=DEMO_EMAIL, help="Demo account email.")
+    parser.add_argument("--password", default=DEMO_PASSWORD, help="Demo account password.")
+    parser.add_argument("--org-name", default=DEMO_ORG_NAME, help="Demo organization name.")
+    args = parser.parse_args()
+
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("ledgerforge.http").setLevel(logging.WARNING)
-    app = create_app()
-    _reset_demo_org_if_exists()
-    with TestClient(app) as client:
-        seeder = FullDemoSeeder(client)
-        metrics = seeder.run_all()
-        client.post("/api/v1/auth/logout", headers=seeder.hdr)
+
+    if args.base_url:
+        with httpx.Client(
+            base_url=args.base_url.rstrip("/"),
+            timeout=30.0,
+            follow_redirects=True,
+        ) as remote_client:
+            seeder = FullDemoSeeder(
+                remote_client,
+                email=args.email,
+                password=args.password,
+                org_name=args.org_name,
+            )
+            metrics = seeder.run_all()
+            remote_client.post("/api/v1/auth/logout", headers=seeder.hdr)
+    else:
+        app = create_app()
+        _reset_demo_org_if_exists()
+        with TestClient(app) as client:
+            seeder = FullDemoSeeder(
+                client,
+                email=args.email,
+                password=args.password,
+                org_name=args.org_name,
+            )
+            metrics = seeder.run_all()
+            client.post("/api/v1/auth/logout", headers=seeder.hdr)
 
     print("\n=== LedgerForge 2-Year Full Demo Seed Complete ===")
-    print(f"Email        : {DEMO_EMAIL}")
-    print(f"Password     : {DEMO_PASSWORD}")
-    print(f"Organization : {DEMO_ORG_NAME}")
+    print(f"Email        : {args.email}")
+    print(f"Password     : {args.password}")
+    print(f"Organization : {args.org_name}")
     print(f"Company      : {DEMO_COMPANY_NAME} ({DEMO_COMPANY_CODE})")
     for fy_label, m in metrics.items():
         print(f"\n[{fy_label}]")
