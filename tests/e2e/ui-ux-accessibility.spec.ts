@@ -587,4 +587,26 @@ test.describe("LedgerForge ERP UI/UX Refinement & Accessibility", () => {
       await assertAccessible(page, route);
     }
   });
+
+  test("dialog inputs retain focus cleanly across sequential keystrokes without jumping to Close button", async ({
+    page,
+  }) => {
+    await installWorkspaceApiRoutes(page);
+    await page.goto("/companies");
+
+    await page.getByRole("button", { name: "New Company" }).click();
+    const displayNameInput = page.getByLabel("Display Name *");
+    await expect(displayNameInput).toBeVisible();
+    await expect(displayNameInput).toBeFocused();
+
+    await displayNameInput.pressSequentially("Apex Precision");
+    await expect(displayNameInput).toHaveValue("Apex Precision");
+    await expect(displayNameInput).toBeFocused();
+
+    const shortCodeInput = page.getByLabel("Short Code *");
+    await shortCodeInput.click();
+    await shortCodeInput.pressSequentially("APEX1");
+    await expect(shortCodeInput).toHaveValue("APEX1");
+    await expect(shortCodeInput).toBeFocused();
+  });
 });

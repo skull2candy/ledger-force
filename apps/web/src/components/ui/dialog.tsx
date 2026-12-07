@@ -16,6 +16,9 @@ interface DialogProps {
 const FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+const FORM_CONTROL_SELECTOR =
+  'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])';
+
 export function Dialog({
   open,
   onClose,
@@ -28,6 +31,11 @@ export function Dialog({
   const descId = React.useId();
   const panelRef = React.useRef<HTMLDivElement | null>(null);
   const previousFocusRef = React.useRef<HTMLElement | null>(null);
+  const onCloseRef = React.useRef(onClose);
+
+  React.useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -36,23 +44,32 @@ export function Dialog({
     const frame = window.requestAnimationFrame(() => {
       const panel = panelRef.current;
       if (!panel) return;
+      // Never steal focus if user has already moved focus into a control inside the dialog.
+      if (
+        document.activeElement &&
+        document.activeElement !== panel &&
+        panel.contains(document.activeElement)
+      ) {
+        return;
+      }
       const autoFocusEl = panel.querySelector<HTMLElement>("[autofocus]");
+      const firstInput = panel.querySelector<HTMLElement>(FORM_CONTROL_SELECTOR);
       const firstFocusable = panel.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
-      (autoFocusEl ?? firstFocusable ?? panel).focus();
+      (autoFocusEl ?? firstInput ?? firstFocusable ?? panel).focus();
     });
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose();
+        onCloseRef.current();
         return;
       }
       if (event.key === "Tab") {
         const panel = panelRef.current;
         if (!panel) return;
-        const focusables = Array.from(panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-          (el) => el.offsetParent !== null
-        );
+        const focusables = Array.from(
+          panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        ).filter((el) => el.offsetParent !== null);
         if (focusables.length === 0) return;
         const first = focusables[0];
         const last = focusables[focusables.length - 1];
@@ -73,7 +90,7 @@ export function Dialog({
       window.removeEventListener("keydown", onKeyDown);
       previousFocusRef.current?.focus?.();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -85,7 +102,7 @@ export function Dialog({
       aria-labelledby={titleId}
       aria-describedby={description ? descId : undefined}
       onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) onCloseRef.current();
       }}
     >
       <div
@@ -109,7 +126,7 @@ export function Dialog({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => onCloseRef.current()}
             aria-label="Close dialog"
             className="rounded p-1 text-[var(--lf-ink-subtle)] hover:bg-[var(--lf-surface-muted)] hover:text-[var(--lf-ink)]"
           >
